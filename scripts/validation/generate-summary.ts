@@ -443,6 +443,7 @@ async function main(): Promise<void> {
               ['Verdict drift', String(overall.verdict_drift ?? 0), formatPercent(overall.verdictDriftRate as number | null)],
               ['Observation drift', String(overall.observation_drift ?? 0), formatPercent(overall.observationDriftRate as number | null)],
               ['Execute failure', String(overall.execute_failure ?? 0), formatPercent(overall.executeFailureRate as number | null)],
+              ['Insufficient evidence', String(overall.insufficient_evidence ?? 0), formatPercent(overall.insufficientEvidenceRate as number | null)],
             ],
           ),
           '### By domain\n',

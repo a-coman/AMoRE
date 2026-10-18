@@ -15,7 +15,8 @@ export type ReplayConsistencyClass =
   | 'stable'
   | 'verdict_drift'
   | 'observation_drift'
-  | 'execute_failure';
+  | 'execute_failure'
+  | 'insufficient_evidence';
 
 export type ReplayMrResult = {
   domain: string;
@@ -26,13 +27,12 @@ export type ReplayMrResult = {
 };
 
 export function classifyReplayConsistency(runs: ReplayRunRecord[]): ReplayConsistencyClass {
-  if (runs.length === 0) {
-    return 'execute_failure';
-  }
-
   if (runs.some((run) => run.status !== 'completed')) {
     return 'execute_failure';
   }
+
+  if (runs.length < 2 || runs.some(run => !['pass', 'fail'].includes(run.verdictStrict ?? '') ||
+    !run.sourcePayloadHash || !run.followUpPayloadHash)) return 'insufficient_evidence';
 
   const verdicts = runs.map((run) => run.verdictStrict);
   const sourceHashes = runs.map((run) => run.sourcePayloadHash);
@@ -45,7 +45,7 @@ export function classifyReplayConsistency(runs: ReplayRunRecord[]): ReplayConsis
   if (verdictsMatch && sourceMatch && followUpMatch) {
     return 'stable';
   }
-  if (sourceMatch && followUpMatch && !verdictsMatch) {
+  if (!verdictsMatch) {
     return 'verdict_drift';
   }
   if (verdictsMatch && (!sourceMatch || !followUpMatch)) {
@@ -127,7 +127,13 @@ export function aggregateReplayResults(results: ReplayMrResult[]) {
     overall,
     byDomain,
     byFamily,
-    rows: results,
+    rows: results.map(result => ({ ...result,
+      verdictConsistent: result.runs.length >= 2 && result.runs.every(run =>
+        run.status === 'completed' && ['pass','fail'].includes(run.verdictStrict ?? '') && run.verdictStrict === result.runs[0]!.verdictStrict),
+      observationsConsistent: result.runs.length >= 2 && result.runs.every(run => run.status === 'completed' &&
+        Boolean(run.sourcePayloadHash && run.followUpPayloadHash) && run.sourcePayloadHash === result.runs[0]!.sourcePayloadHash &&
+        run.followUpPayloadHash === result.runs[0]!.followUpPayloadHash),
+    })),
   };
 }
 
@@ -137,6 +143,7 @@ function countClasses(results: ReplayMrResult[]) {
     verdict_drift: 0,
     observation_drift: 0,
     execute_failure: 0,
+    insufficient_evidence: 0,
   };
   for (const result of results) {
     counts[result.consistencyClass] += 1;
@@ -148,5 +155,6 @@ function countClasses(results: ReplayMrResult[]) {
     verdictDriftRate: total ? counts.verdict_drift / total : null,
     observationDriftRate: total ? counts.observation_drift / total : null,
     executeFailureRate: total ? counts.execute_failure / total : null,
+    insufficientEvidenceRate: total ? counts.insufficient_evidence / total : null,
   };
 }
