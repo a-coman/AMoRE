@@ -98,7 +98,7 @@ export class JobRuntime {
         `SELECT COALESCE(control_status_changed_at::text, 'initial') AS generation FROM sessions WHERE id=$1`,
         [body.session_id],
     );
-    const generationKey = probeId ? 'result' : generation.rows[0]?.generation ?? 'initial';
+    const generationKey = body.recover_promotion ? 'promotion' : probeId ? 'result' : generation.rows[0]?.generation ?? 'initial';
     if (!dedupeKey) {
       dedupeKey = `${routingKey}:${String(probeId ?? body.job_id)}:${generationKey}`;
     }
@@ -144,9 +144,12 @@ export class JobRuntime {
         (SELECT id FROM page_snapshots WHERE job_id=j.id ORDER BY created_at DESC LIMIT 1) AS snapshot_id
        FROM jobs j JOIN sessions s ON s.id=j.session_id
        WHERE s.control_status='active' AND j.updated_at < NOW()-INTERVAL '30 seconds'
-        AND (j.status IN ('queued','pending_enqueue','enqueue_failed') OR (j.type='probe' AND j.status IN ('done','failed')))
+        AND (j.status IN ('queued','pending_enqueue','enqueue_failed') OR (j.type='probe' AND j.status IN ('done','failed'))
+          OR (j.type='explore' AND j.status IN ('done','failed') AND s.mode='auto'
+            AND EXISTS (SELECT 1 FROM mr_versions m WHERE m.id=j.mr_version_id AND m.status IN ('draft_pending_hitl','approved'))
+            AND NOT EXISTS (SELECT 1 FROM runs r WHERE r.mr_version_id=j.mr_version_id)))
         AND NOT EXISTS (SELECT 1 FROM job_message_outbox o WHERE o.source_job_id=j.id AND o.generation=
-          CASE WHEN j.type='probe' AND j.status IN ('done','failed') THEN 'result' ELSE COALESCE(s.control_status_changed_at::text,'initial') END)
+          CASE WHEN j.type='explore' AND j.status IN ('done','failed') THEN 'promotion' WHEN j.type='probe' AND j.status IN ('done','failed') THEN 'result' ELSE COALESCE(s.control_status_changed_at::text,'initial') END)
        ORDER BY j.created_at LIMIT 200`,
     );
     for (const job of result.rows) {
@@ -163,6 +166,7 @@ export class JobRuntime {
             probe_status: job.status === 'done' ? 'ok' : 'failed', error: job.error_message ?? undefined,
           } };
       } else if (type === 'explore') {
+        if (job.status === 'done' || job.status === 'failed') body.recover_promotion = true;
         body.page_snapshot_id = job.payload.page_snapshot_id;
         body.payload = { url: job.url, transform_family: job.payload.transform_family };
       } else if (type === 'probe') body.payload = job.payload;

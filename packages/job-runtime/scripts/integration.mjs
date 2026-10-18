@@ -28,6 +28,12 @@ try {
   await runtime.publish('job.playwright.discover', message);
   assert.equal(await channel.get(queue), false);
   console.log('Confirmed delivery and deduplication passed');
+  const orphanId = randomUUID();
+  await pool.query(`INSERT INTO jobs (id,session_id,type,status,updated_at) VALUES ($1,$2,'discover','queued',NOW()-INTERVAL '1 minute')`, [orphanId,sessionId]);
+  await runtime.recover();
+  delivered = await channel.get(queue);
+  assert(delivered); assert.equal(JSON.parse(delivered.content).job_id, orphanId); channel.ack(delivered);
+  console.log('Orphaned job recovery passed');
 
   let releaseFirst; let secondStarted = false;
   const gate = new Promise(resolve => { releaseFirst = resolve; });

@@ -56,6 +56,14 @@ export class ExploreJobService {
       return left(new JobPausedError(jobId));
     }
 
+    if (job.status === JobStatus.done || job.status === JobStatus.failed) {
+      const mr = await this.explorationRepo.getMrVersionForExploreJob(jobId);
+      if (mr && (mr.status === MrVersionStatus.draft_pending_hitl || mr.status === MrVersionStatus.approved)) {
+        await this.promote(mr.id);
+        return right({ mrVersionId: mr.id });
+      }
+    }
+
     if (job.status === JobStatus.running || job.status === JobStatus.waiting) {
       const outcome = await this.graphRunner.recover({ exploreJobId: jobId,
         sessionId: job.sessionId, sessionUrl: job.sessionUrl, pageSnapshotId: job.pageSnapshotId,
@@ -108,6 +116,7 @@ export class ExploreJobService {
       return resumeGuard;
     }
     if (resumeGuard.value.skip) {
+      if (resumeGuard.value.mrVersionId) await this.promote(resumeGuard.value.mrVersionId);
       return right({ mrVersionId: resumeGuard.value.mrVersionId });
     }
 
@@ -141,6 +150,7 @@ export class ExploreJobService {
       return resumeGuard;
     }
     if (resumeGuard.value.skip) {
+      if (resumeGuard.value.mrVersionId) await this.promote(resumeGuard.value.mrVersionId);
       return right({ mrVersionId: resumeGuard.value.mrVersionId });
     }
 
@@ -256,7 +266,7 @@ export class ExploreJobService {
       const mrStatus = await this.explorationRepo.getMrVersionStatus(
         outcome.mrVersionId,
       );
-      if (mrStatus !== MrVersionStatus.draft_pending_hitl) {
+      if (mrStatus !== MrVersionStatus.draft_pending_hitl && mrStatus !== MrVersionStatus.approved) {
         const reason = `Explore graph completed but MR ${outcome.mrVersionId} is ${mrStatus ?? 'missing'} (expected draft_pending_hitl)`;
         await this.explorationRepo.markExplorationFailed(outcome.mrVersionId, reason);
         job.fail(reason);
@@ -270,20 +280,16 @@ export class ExploreJobService {
 
     console.log(`Explore job ${jobId} done — mr_version ${outcome.mrVersionId}`);
 
-    if (outcome.mrVersionId) {
-      const promotion = await this.autoPromoter.promoteIfAuto(outcome.mrVersionId);
-      if (promotion.outcome === 'promoted') {
-        console.log(
-          `Auto promoted MR ${outcome.mrVersionId} — execute_pair job ${promotion.jobId} run ${promotion.runId}`,
-        );
-      } else if (promotion.outcome === 'failed') {
-        console.error(
-          `Auto promotion failed for MR ${outcome.mrVersionId} at ${promotion.step}: ${promotion.error}`,
-        );
-      }
-    }
+    if (outcome.mrVersionId) await this.promote(outcome.mrVersionId);
 
     return right({ mrVersionId: outcome.mrVersionId });
+  }
+
+  private async promote(mrVersionId: string): Promise<void> {
+    const promotion = await this.autoPromoter.promoteIfAuto(mrVersionId);
+    if (promotion.outcome === 'failed') {
+      throw new Error(`Auto promotion failed at ${promotion.step}: ${promotion.error}`);
+    }
   }
 
   private async reconcileMrOnFailure(
