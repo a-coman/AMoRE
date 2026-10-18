@@ -10,8 +10,8 @@ import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 @Injectable()
 export class MinioStorageService {
   private readonly client: S3Client;
+  private readonly signingClient: S3Client;
   private readonly bucket: string;
-  private readonly internalEndpoint: string;
   private readonly publicEndpoint: string;
 
   constructor() {
@@ -26,17 +26,18 @@ export class MinioStorageService {
       );
     }
 
-    this.internalEndpoint = endpoint.replace(/\/$/, '');
     this.publicEndpoint = (
       process.env.MINIO_PUBLIC_ENDPOINT ?? endpoint
     ).replace(/\/$/, '');
 
-    this.client = new S3Client({
+    const clientConfig = {
       endpoint,
       region: process.env.MINIO_REGION ?? 'us-east-1',
       credentials: { accessKeyId, secretAccessKey },
       forcePathStyle: true,
-    });
+    };
+    this.client = new S3Client(clientConfig);
+    this.signingClient = new S3Client({ ...clientConfig, endpoint: this.publicEndpoint });
   }
 
   async ping(): Promise<void> {
@@ -73,13 +74,9 @@ export class MinioStorageService {
       command: GetObjectCommand,
       options: { expiresIn: number },
     ) => Promise<string>;
-    let url = await signUrl(this.client, command, {
+    const url = await signUrl(this.signingClient, command, {
       expiresIn: ttlSeconds,
     });
-
-    if (this.publicEndpoint !== this.internalEndpoint) {
-      url = url.replace(this.internalEndpoint, this.publicEndpoint);
-    }
 
     const expiresAt = new Date(Date.now() + ttlSeconds * 1000);
     return { url, expiresAt };
