@@ -23,7 +23,8 @@
     "validation:summary": "tsx scripts/validation/generate-summary.ts",
     "validation:test": "tsx --test scripts/validation/*.test.ts",
     "typecheck": "turbo typecheck",
-    "lint": "turbo lint"
+    "lint": "turbo lint",
+    "storage:test": "pnpm --filter @metamorph/api test:storage"
   },
   "keywords": [],
   "author": "",

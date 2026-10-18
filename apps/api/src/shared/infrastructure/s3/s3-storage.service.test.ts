@@ -2,32 +2,32 @@ import assert from 'node:assert/strict';
 import { it } from 'node:test';
 import { S3Client, GetObjectCommand } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
-import { MinioStorageService } from './minio-storage.service.js';
+import { S3StorageService } from './s3-storage.service.js';
 
 it('signs artifact URLs against the public host', async () => {
   const values = {
-    MINIO_ENDPOINT: 'http://minio:9000',
-    MINIO_PUBLIC_ENDPOINT: 'http://public.example:9000',
-    MINIO_ACCESS_KEY: 'test-key',
-    MINIO_SECRET_KEY: 'test-secret',
-    MINIO_REGION: 'us-east-1',
-    MINIO_BUCKET: 'test-bucket',
+    S3_ENDPOINT: 'http://garage:3900',
+    S3_PUBLIC_ENDPOINT: 'http://public.example:9000',
+    S3_ACCESS_KEY: 'test-key',
+    S3_SECRET_KEY: 'test-secret',
+    S3_REGION: 'garage',
+    S3_BUCKET: 'test-bucket',
   };
   const previous = Object.fromEntries(
     Object.keys(values).map((key) => [key, process.env[key]]),
   );
   Object.assign(process.env, values);
   const client = new S3Client({
-    endpoint: values.MINIO_PUBLIC_ENDPOINT,
-    region: values.MINIO_REGION,
+    endpoint: values.S3_PUBLIC_ENDPOINT,
+    region: values.S3_REGION,
     forcePathStyle: true,
     credentials: {
-      accessKeyId: values.MINIO_ACCESS_KEY,
-      secretAccessKey: values.MINIO_SECRET_KEY,
+      accessKeyId: values.S3_ACCESS_KEY,
+      secretAccessKey: values.S3_SECRET_KEY,
     },
   });
   try {
-    const result = await new MinioStorageService().getPresignedUrl('trace.zip');
+    const result = await new S3StorageService().getPresignedUrl('trace.zip');
     const url = new URL(result.url);
     const date = url.searchParams.get('X-Amz-Date')!;
     const signingDate = new Date(
@@ -41,7 +41,7 @@ it('signs artifact URLs against the public host', async () => {
     const expected = await sign(
       client,
       new GetObjectCommand({
-        Bucket: values.MINIO_BUCKET,
+        Bucket: values.S3_BUCKET,
         Key: 'trace.zip',
       }),
       { expiresIn: 900, signingDate },
