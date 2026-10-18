@@ -13,6 +13,7 @@ export class SessionPrismaRepository extends SessionRepositoryPort {
   async save(aggregate: SessionAggregate): Promise<void> {
     const data = SessionMapper.toPersistence(aggregate);
 
+    const dirtyIds = new Set(aggregate.jobsToPersist.map((job) => job.id.value));
     await this.prisma.$transaction(async (tx) => {
       await tx.session.upsert({
         where: { id: data.id },
@@ -36,7 +37,7 @@ export class SessionPrismaRepository extends SessionRepositoryPort {
         },
       });
 
-      for (const job of data.jobs) {
+      for (const job of data.jobs.filter((job) => dirtyIds.has(job.id))) {
         await tx.job.upsert({
           where: { id: job.id },
           create: {
@@ -58,6 +59,7 @@ export class SessionPrismaRepository extends SessionRepositoryPort {
         });
       }
     });
+    aggregate.markPersisted();
   }
 
   async findById(id: string): Promise<SessionAggregate | null> {
@@ -65,6 +67,7 @@ export class SessionPrismaRepository extends SessionRepositoryPort {
       where: { id },
       include: {
         jobs: {
+          where: { type: 'discover' },
           orderBy: { createdAt: 'asc' },
         },
       },
