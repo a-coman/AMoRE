@@ -66,7 +66,6 @@ function TraceViewerEmbed({ traceUrl }: { traceUrl: string }) {
         >
           trace.playwright.dev
         </a>
-        {' '}— requires MinIO CORS to allow the origin.
       </p>
     </div>
   );
@@ -74,27 +73,36 @@ function TraceViewerEmbed({ traceUrl }: { traceUrl: string }) {
 
 export function TraceViewer({ artifacts }: TraceViewerProps) {
   const traceArtifacts = artifacts.filter((a) => a.kind === 'trace');
-  const [urls, setUrls] = useState<Record<string, string>>({});
-  const [loading, setLoading] = useState(false);
-  const [selected, setSelected] = useState<string | null>(null);
+  const artifactKey = JSON.stringify(traceArtifacts.map(artifact => artifact.id));
+  const [result, setResult] = useState<{ key: string; urls: Record<string, string>; error?: string } | null>(null);
+  const [selectedId, setSelected] = useState<string | null>(null);
+  const selected = traceArtifacts.some(artifact => artifact.id === selectedId) ? selectedId : traceArtifacts[0]?.id;
+  const urls = result?.key === artifactKey ? result.urls : {};
+  const loading = result?.key !== artifactKey;
+  const error = result?.key === artifactKey ? result.error : undefined;
 
   useEffect(() => {
-    if (traceArtifacts.length === 0) return;
-    setLoading(true);
-    Promise.all(
-      traceArtifacts.map(async (art) => {
-        const { url } = await api.getArtifactUrl(art.id);
-        return [art.id, url] as const;
-      }),
-    )
-      .then((entries) => {
-        const map = Object.fromEntries(entries);
-        setUrls(map);
-        setSelected(traceArtifacts[0]?.id ?? null);
-      })
-      .catch(console.error)
-      .finally(() => setLoading(false));
-  }, []);
+    const ids = JSON.parse(artifactKey) as string[];
+    if (ids.length === 0) return;
+    let cancelled = false;
+    let refresh: ReturnType<typeof setTimeout>;
+    async function load() {
+      try {
+        const entries = await Promise.all(ids.map(async id => ({ id, ...await api.getArtifactUrl(id) })));
+        if (cancelled) return;
+        setResult({ key: artifactKey, urls: Object.fromEntries(entries.map(entry => [entry.id, entry.url])) });
+        const expiry = Math.min(...entries.map(entry => new Date(entry.expiresAt).getTime()));
+        const delay = Number.isFinite(expiry) ? Math.max(1000, expiry - Date.now() - 30000) : 60000;
+        refresh = setTimeout(load, delay);
+      } catch {
+        if (cancelled) return;
+        setResult({ key: artifactKey, urls: {}, error: 'Traces are temporarily unavailable. Retrying…' });
+        refresh = setTimeout(load, 10000);
+      }
+    }
+    void load();
+    return () => { cancelled = true; clearTimeout(refresh); };
+  }, [artifactKey]);
 
   if (traceArtifacts.length === 0) return null;
 
@@ -113,6 +121,8 @@ export function TraceViewer({ artifacts }: TraceViewerProps) {
           Generating presigned URLs…
         </div>
       )}
+
+      {error && <p role="status" className="text-sm text-muted-foreground">{error}</p>}
 
       {!loading && traceArtifacts.length > 1 && (
         <div className="flex gap-2 flex-wrap">

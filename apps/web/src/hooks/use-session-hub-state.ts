@@ -28,9 +28,17 @@ export function resolveMrStatusBadge(mrStatus: string, controlStatus: string): s
 }
 
 export function useSessionHubState(initial: SessionDetailsDto) {
+  const [snapshot, setSnapshot] = useState(initial);
   const [jobs, setJobs] = useState<SessionJobSummaryDto[]>(initial.jobs);
   const [mrVersions, setMrVersions] = useState<SessionMrVersionSummaryDto[]>(initial.mrVersions);
   const [controlStatus, setControlStatus] = useState(initial.controlStatus);
+
+  if (snapshot !== initial) {
+    setSnapshot(initial);
+    setJobs(initial.jobs);
+    setMrVersions(initial.mrVersions);
+    setControlStatus(initial.controlStatus);
+  }
 
   const handleEvent = useCallback((event: SessionEvent) => {
     if (event.type === 'session.control_changed') {

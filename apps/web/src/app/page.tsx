@@ -8,17 +8,13 @@ import { SessionListTable, SessionListSkeleton } from '@/components/session-list
 export const dynamic = 'force-dynamic';
 
 async function SessionList() {
+  let data;
   try {
-    const data = await api.listSessions({ limit: 20 });
-    return (
-      <SessionListTable
-        initialItems={data.items}
-        initialNextCursor={data.nextCursor}
-      />
-    );
+    data = await api.listSessions({ limit: 20 });
   } catch {
-    return <ApiDownBanner />;
+    data = null;
   }
+  return data ? <SessionListTable initialItems={data.items} initialNextCursor={data.nextCursor} /> : <ApiDownBanner />;
 }
 
 function ApiDownBanner() {
@@ -32,8 +28,7 @@ function ApiDownBanner() {
         <div className="space-y-1">
           <p className="text-sm font-medium text-amber-700">Backend Unavailable</p>
           <p className="text-sm text-amber-600">
-            Start the API server at{' '}
-            <code className="text-amber-700 bg-amber-100 px-1.5 py-0.5 rounded text-xs font-mono">localhost:3001</code>
+            The service could not be reached. Try refreshing in a moment.
           </p>
         </div>
       </div>
