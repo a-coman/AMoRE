@@ -17,7 +17,7 @@ import {
 } from '../../../shared/infrastructure/session-control/session-control.js';
 import type { ExecutePairJob } from '../../domain/entities/execute-pair-job.entity.js';
 import { ExecutePairJobRepositoryPort } from '../../domain/repositories/execute-pair-job.repository.port.js';
-import { PlaybookRunnerAdapter } from '../../infrastructure/playwright/playbook-runner.adapter.js';
+import { PlaybookRunnerAdapter, PlaybookExecutionError, type PlaybookTrace } from '../../infrastructure/playwright/playbook-runner.adapter.js';
 import { RunPrismaRepository } from '../../infrastructure/persistence/repositories/run-prisma.repository.js';
 import type { S3ArtifactStorageAdapter } from '../../../discovery/infrastructure/minio/s3-artifact-storage.adapter.js';
 
@@ -87,6 +87,7 @@ export class ExecutePairJobService {
         if (!validation.valid) {
           const message = `Invalid ${role} observation: ${validation.error}`;
           await this.failRun(job.runId, job, message);
+          await this.saveTraces(job, playbookResult.traces);
           return left(new ExecutePairJobExecutionFailedError(jobId, message));
         }
       }
@@ -108,10 +109,9 @@ export class ExecutePairJobService {
         sourceObservation: playbookResult.sourceObservation,
         followUpObservation: playbookResult.followUpObservation,
         evaluation,
-        traceZipPath: playbookResult.traceZipPath,
-        artifactStorage: this.artifactStorage,
       });
 
+      await this.saveTraces(job, playbookResult.traces);
       job.complete();
       await this.jobRepository.save(job);
 
@@ -121,6 +121,8 @@ export class ExecutePairJobService {
 
       return right(undefined);
     } catch (error) {
+      if (await this.runRepository.isCompleted(job.runId).catch(() => false)) throw error;
+      const traces = error instanceof PlaybookExecutionError ? error.traces : [];
       const message =
         error instanceof Error
           ? error.message
@@ -131,12 +133,19 @@ export class ExecutePairJobService {
         await this.runRepository.markPaused(job.runId);
         job.pause();
         await this.jobRepository.save(job);
+        await this.saveTraces(job, traces);
         return left(new ExecutePairJobPausedError(jobId));
       }
 
       await this.failRun(job.runId, job, message);
+      await this.saveTraces(job, traces);
       return left(new ExecutePairJobExecutionFailedError(jobId, message));
     }
+  }
+
+  private async saveTraces(job: ExecutePairJob, traces: PlaybookTrace[]): Promise<void> {
+    await this.runRepository.saveTraces(job.runId, job.sessionId, traces, this.artifactStorage)
+      .catch((error: unknown) => console.error('Trace persistence failed:', error));
   }
 
   private async failRun(
