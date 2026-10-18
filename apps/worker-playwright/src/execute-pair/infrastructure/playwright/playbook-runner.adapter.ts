@@ -62,7 +62,8 @@ export class PlaybookRunnerAdapter {
   private async readTraces(runDir: string): Promise<PlaybookTrace[]> {
     try {
       const manifest = JSON.parse(await readFile(join(runDir, 'traces.json'), 'utf8')) as { role: PlaybookTrace['role']; path: string }[];
-      return await Promise.all(manifest.map(async (trace) => ({ role: trace.role, body: await readFile(trace.path) })));
+      const traces = await Promise.allSettled(manifest.map(async (trace) => ({ role: trace.role, body: await readFile(trace.path) })));
+      return traces.flatMap(trace => trace.status === 'fulfilled' ? [trace.value] : []);
     } catch { return []; }
   }
 

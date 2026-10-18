@@ -35,3 +35,17 @@ for (const failed of [false, true]) {
     await assert.rejects(access(dir));
   });
 }
+
+it('retains a completed trace when the other trace file is missing', async () => {
+  const runner = new PlaybookRunnerAdapter(async configPath => {
+    const dir = dirname(configPath);
+    await writeFile(join(dir, 'source.zip'), 'source');
+    await writeFile(join(dir, 'traces.json'), JSON.stringify(['source', 'follow_up'].map(role => ({ role, path: join(dir, `${role}.zip`) }))));
+    throw new Error('Browser failure');
+  });
+  await assert.rejects(runner.run('// audit', randomUUID()), (error: unknown) => {
+    assert(error instanceof PlaybookExecutionError);
+    assert.deepEqual(error.traces.map(trace => trace.role), ['source']);
+    return true;
+  });
+});
