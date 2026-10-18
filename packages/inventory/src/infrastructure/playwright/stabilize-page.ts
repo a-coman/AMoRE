@@ -24,7 +24,7 @@ async function collectPageReadyMetricsFromPage(page: Page): Promise<PageReadyMet
 
 async function adaptiveSettle(page: Page, maxMs: number): Promise<void> {
   const start = Date.now();
-  let previousBodyTextLength: number | null = null;
+  let previousTextFingerprint: number | null = null;
   let stablePollCount = 0;
 
   await page.waitForTimeout(ADAPTIVE_SETTLE_INITIAL_MS);
@@ -33,7 +33,7 @@ async function adaptiveSettle(page: Page, maxMs: number): Promise<void> {
     const metrics = await collectPageReadyMetricsFromPage(page);
     const decision = shouldStopAdaptiveSettle({
       metrics,
-      previousBodyTextLength,
+      previousTextFingerprint,
       stablePollCount,
     });
 
@@ -42,9 +42,11 @@ async function adaptiveSettle(page: Page, maxMs: number): Promise<void> {
     }
 
     stablePollCount = decision.nextStablePollCount;
-    previousBodyTextLength = metrics.bodyTextLength;
+    previousTextFingerprint = metrics.bodyTextFingerprint;
     await page.waitForTimeout(ADAPTIVE_SETTLE_POLL_MS);
   }
+  const finalMetrics = await collectPageReadyMetricsFromPage(page);
+  if (finalMetrics.visibleBusyCount > 0 || finalMetrics.readyState === 'loading') throw new Error('Page remains busy after stabilization');
 }
 
 /** Post-action settle — shared by discover capture and probe step execution. */

@@ -1,18 +1,13 @@
 import type { SlotStep } from '../../domain/schemas/generation-slots.schema.js';
 import type { InventoryItem, PageSnapshotInventory } from '../../domain/schemas/page-snapshot.schema.js';
-import { PlaybookCompileError } from './playbook-compiler.js';
+import { PlaybookCompileError, renderStepCode } from './playbook-compiler.js';
 import {
   applyResolvedTargetToStep,
   resolveInventoryItemTarget,
-  resolveStepTargetExpression,
 } from './resolve-inventory-target.js';
 import {
   renderCompiledStepLines,
-  renderFillCode,
-  renderComboboxFillCode,
   isComboboxInventoryItem,
-  resolveStepFillBehavior,
-  renderGotoCode,
 } from './step-execution-policy.js';
 
 export type CompileProbeSpecResult = {
@@ -101,7 +96,7 @@ export function compileProbeSpec(
   }
 
   const stepLines = resolvedSteps.flatMap((step) => {
-    const code = renderProbeStepCode(step, itemMap);
+    const code = renderStepCode(step, itemMap);
     return renderCompiledStepLines(code, step.action, step.id);
   });
 
@@ -127,55 +122,6 @@ ${steps}
 `;
 }
 
-function renderProbeStepCode(
-  step: SlotStep,
-  itemMap: Map<string, InventoryItem>,
-): string {
-  switch (step.action) {
-    case 'goto':
-      if (!step.url) {
-        throw new PlaybookCompileError(`Step ${step.id}: goto requires url`);
-      }
-      return renderGotoCode(step.url);
-
-    case 'click': {
-      const target = resolveTarget(step, itemMap);
-      return `await ${target}.click();`;
-    }
-
-    case 'fill': {
-      const target = resolveTarget(step, itemMap);
-      return resolveStepFillBehavior(step) === 'autocomplete'
-        ? renderComboboxFillCode(target, step.value ?? '')
-        : renderFillCode(target, step.value ?? '');
-    }
-
-    case 'selectOption': {
-      const target = resolveTarget(step, itemMap);
-      return `await ${target}.selectOption(${JSON.stringify(step.value ?? '')});`;
-    }
-
-    case 'press':
-      return `await page.keyboard.press(${JSON.stringify(step.key ?? 'Enter')});`;
-
-    case 'scroll':
-      return `await page.evaluate(() => window.scrollBy(0, ${step.scroll_y ?? 500}));`;
-
-    case 'waitFor':
-      return `await page.waitForTimeout(${step.timeout_ms ?? 2000});`;
-
-    default:
-      throw new PlaybookCompileError(`Unsupported action: ${step.action}`);
-  }
-}
-
 function hasResolvedTarget(step: SlotStep): boolean {
   return Boolean(step.resolved_locator || step.resolved_selector);
-}
-
-function resolveTarget(
-  step: SlotStep,
-  itemMap: Map<string, InventoryItem>,
-): string {
-  return resolveStepTargetExpression(step, itemMap);
 }

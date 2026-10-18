@@ -60,7 +60,6 @@ export class ProbeInventoryCaptureAdapter {
       tracingStarted = true;
 
       const page = await context.newPage();
-      await page.route(/\.(woff2?|ttf|otf|eot)(\?.*)?$/i, (route) => route.abort());
 
       try {
         let screenshotBeforeStep = await runWithoutTrace(page, () =>
@@ -289,7 +288,7 @@ async function resolveTarget(
   }
 
   const item = step.element_id ? itemMap.get(step.element_id) : undefined;
-  if (item) {
+  if (item && !step.resolved_locator && !step.resolved_selector) {
     for (const candidate of resolveInventoryItemTargetCandidates(item)) {
       push(candidate);
     }
