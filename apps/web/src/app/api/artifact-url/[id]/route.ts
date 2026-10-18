@@ -1,3 +1,4 @@
+import { ApiError } from '@metamorph/api-client';
 import { NextResponse } from 'next/server';
 import { api } from '@/lib/api';
 
@@ -9,7 +10,8 @@ export async function GET(
   try {
     const { url } = await api.getArtifactUrl(id);
     return NextResponse.redirect(url);
-  } catch {
-    return NextResponse.json({ error: 'Not found' }, { status: 404 });
+  } catch (error) {
+    const status = error instanceof ApiError && error.status === 404 ? 404 : 502;
+    return NextResponse.json({ error: status === 404 ? 'Not found' : 'Artifact service unavailable' }, { status });
   }
 }

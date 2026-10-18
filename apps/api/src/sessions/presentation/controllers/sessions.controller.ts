@@ -1,4 +1,12 @@
-import { Body, Controller, Get, Param, Post, Query } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Param,
+  Post,
+  Query,
+  ParseUUIDPipe,
+} from '@nestjs/common';
 import { SessionPort } from '../../application/ports/session.port.js';
 import { CreateSessionRequest } from '../contracts/create-session.request.js';
 import { ListSessionsQuery } from '../contracts/list-sessions.query.js';
@@ -23,7 +31,7 @@ export class SessionsController {
   }
 
   @Post(':id/discover')
-  async discover(@Param('id') id: string) {
+  async discover(@Param('id', new ParseUUIDPipe()) id: string) {
     const result = await this.sessionPort.queueDiscover(id);
 
     if (result.isLeft()) {
@@ -42,7 +50,7 @@ export class SessionsController {
   }
 
   @Get(':id')
-  async getById(@Param('id') id: string) {
+  async getById(@Param('id', new ParseUUIDPipe()) id: string) {
     const result = await this.sessionPort.getSession(id);
 
     if (result.isLeft()) {
@@ -53,7 +61,7 @@ export class SessionsController {
   }
 
   @Post(':id/pause')
-  async pause(@Param('id') id: string) {
+  async pause(@Param('id', new ParseUUIDPipe()) id: string) {
     const result = await this.sessionPort.pauseSession(id);
 
     if (result.isLeft()) {
@@ -64,7 +72,7 @@ export class SessionsController {
   }
 
   @Post(':id/resume')
-  async resume(@Param('id') id: string) {
+  async resume(@Param('id', new ParseUUIDPipe()) id: string) {
     const result = await this.sessionPort.resumeSession(id);
 
     if (result.isLeft()) {

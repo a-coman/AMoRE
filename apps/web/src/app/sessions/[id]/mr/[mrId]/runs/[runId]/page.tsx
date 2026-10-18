@@ -1,3 +1,4 @@
+import { ApiError } from '@metamorph/api-client';
 import { notFound } from 'next/navigation';
 import Link from 'next/link';
 import { ExternalLink, AlertTriangle } from 'lucide-react';
@@ -65,8 +66,9 @@ export default async function RunDetailPage({ params }: Props) {
   let run: RunDetailsDto;
   try {
     run = await api.getRun(runId);
-  } catch {
-    notFound();
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) notFound();
+    throw error;
   }
 
   const isActive = ['pending', 'running'].includes(run.status);
