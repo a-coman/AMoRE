@@ -448,24 +448,26 @@ async function main(): Promise<void> {
           ),
           '### By domain\n',
           mdTable(
-            ['Domain', 'Stable', 'Verdict drift', 'Observation drift', 'Execute failure'],
+            ['Domain', 'Stable', 'Verdict drift', 'Observation drift', 'Execute failure', 'Insufficient evidence'],
             Object.entries(byDomain).map(([domain, row]) => [
               domain,
               String(row.stable ?? 0),
               String(row.verdict_drift ?? 0),
               String(row.observation_drift ?? 0),
               String(row.execute_failure ?? 0),
+              String(row.insufficient_evidence ?? 0),
             ]),
           ),
           '### By family\n',
           mdTable(
-            ['Family', 'Stable', 'Verdict drift', 'Observation drift', 'Execute failure'],
+            ['Family', 'Stable', 'Verdict drift', 'Observation drift', 'Execute failure', 'Insufficient evidence'],
             Object.entries(byFamily).map(([family, row]) => [
               family,
               String(row.stable ?? 0),
               String(row.verdict_drift ?? 0),
               String(row.observation_drift ?? 0),
               String(row.execute_failure ?? 0),
+              String(row.insufficient_evidence ?? 0),
             ]),
           ),
         ].join('\n'),
