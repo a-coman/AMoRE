@@ -45,3 +45,43 @@ for (const status of ['draft_pending_hitl', 'approved']) {
     }
   });
 }
+
+test('notifies again when artifact persistence finishes after the verdict', async () => {
+  let jobStatus = 'running';
+  const prisma = {
+    mrVersion: {
+      findUnique: () =>
+        Promise.resolve({
+          id: 'mr',
+          status: 'approved',
+          explorationCheckpoints: [],
+          runs: [
+            {
+              id: 'run',
+              status: 'completed',
+              verdictStrict: 'pass',
+              attempt: 1,
+              createdAt: new Date(),
+              finishedAt: new Date(),
+              job: { status: jobStatus },
+            },
+          ],
+        }),
+    },
+  } as unknown as PrismaService;
+  const updates: string[] = [];
+  const subscription = new MrVersionEventsService(prisma, {} as TracePathQuery)
+    .stream('mr')
+    .subscribe((event) => {
+      const data = event.data as { type: string; run?: { jobStatus?: string } };
+      if (data.type === 'run.updated') updates.push(data.run!.jobStatus!);
+    });
+  try {
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    jobStatus = 'done';
+    await new Promise((resolve) => setTimeout(resolve, 1100));
+    assert.deepEqual(updates, ['running', 'done']);
+  } finally {
+    subscription.unsubscribe();
+  }
+});

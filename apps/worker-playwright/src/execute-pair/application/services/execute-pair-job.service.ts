@@ -86,8 +86,7 @@ export class ExecutePairJobService {
 
         if (!validation.valid) {
           const message = `Invalid ${role} observation: ${validation.error}`;
-          await this.failRun(job.runId, job, message);
-          await this.saveTraces(job, playbookResult.traces);
+          await this.failRun(job.runId, job, message, playbookResult.traces);
           return left(new ExecutePairJobExecutionFailedError(jobId, message));
         }
       }
@@ -137,8 +136,7 @@ export class ExecutePairJobService {
         return left(new ExecutePairJobPausedError(jobId));
       }
 
-      await this.failRun(job.runId, job, message);
-      await this.saveTraces(job, traces);
+      await this.failRun(job.runId, job, message, traces);
       return left(new ExecutePairJobExecutionFailedError(jobId, message));
     }
   }
@@ -152,9 +150,11 @@ export class ExecutePairJobService {
     runId: string,
     job: ExecutePairJob,
     message: string,
+    traces: PlaybookTrace[] = [],
   ): Promise<void> {
     job.fail(message);
     await this.runRepository.markFailed(runId, message);
+    await this.saveTraces(job, traces);
     await this.jobRepository.save(job);
   }
 }

@@ -71,7 +71,8 @@ export default async function RunDetailPage({ params }: Props) {
     throw error;
   }
 
-  const isActive = ['pending', 'running'].includes(run.status);
+  const isActive = ['pending', 'running'].includes(run.status) ||
+    ['pending_enqueue', 'queued', 'running'].includes(run.jobStatus ?? '');
   const evaluation = parseRunEvaluation(run.inputBundle);
   const executionError = parseRunInputBundleError(run.inputBundle);
 

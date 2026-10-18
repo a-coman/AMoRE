@@ -50,6 +50,7 @@ export class MrVersionEventsService {
               select: {
                 id: true,
                 status: true,
+                job: { select: { status: true } },
                 verdictStrict: true,
                 attempt: true,
                 createdAt: true,
@@ -127,14 +128,17 @@ export class MrVersionEventsService {
         }
 
         for (const run of mrVersion.runs) {
-          const key = `${run.status}:${run.verdictStrict ?? ''}`;
+          const key = `${run.status}:${run.verdictStrict ?? ''}:${run.job?.status ?? ''}`;
           runState.set(run.id, key);
 
           {
             const previous = lastRunState.get(run.id);
             if (previous !== key) {
               timestampedEvents.push({
-                event: { type: 'run.updated', run },
+                event: {
+                  type: 'run.updated',
+                  run: { ...run, jobStatus: run.job?.status },
+                },
                 timestamp: run.createdAt,
               });
             }

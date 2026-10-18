@@ -33,6 +33,7 @@ export class RunPrismaQuery extends RunQueryPort {
     const row = await this.prisma.run.findUnique({
       where: { id: runId },
       include: {
+        job: { select: { status: true } },
         observations: true,
         artifacts: true,
         violations: true,
@@ -47,6 +48,7 @@ export class RunPrismaQuery extends RunQueryPort {
       id: row.id,
       mrVersionId: row.mrVersionId,
       jobId: row.jobId,
+      jobStatus: row.job.status,
       status: row.status,
       verdictStrict: row.verdictStrict,
       attempt: row.attempt,
