@@ -55,7 +55,7 @@ export class SessionAggregate extends AggregateRoot<SessionProps> {
       {
         url: input.url,
         mode: input.mode ?? SessionMode.hitl,
-        generateCount: input.generateCount ?? 4,
+        generateCount: input.generateCount ?? 1,
         weakOracle: input.weakOracle ?? false,
         transformFamilies: normalizeTransformFamilies(input.transformFamilies),
         jobs: [initialJob],
