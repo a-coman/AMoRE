@@ -54,6 +54,27 @@ afterEach(() => {
 });
 
 describe('ExploreOpenRouterClient empty-content retries', () => {
+  it('keeps the timeout active while reading a response body', async () => {
+    const originalTimeout = process.env.OPENROUTER_TIMEOUT_MS;
+    process.env.OPENROUTER_API_KEY = 'test-key';
+    process.env.OPENROUTER_TIMEOUT_MS = '20';
+    globalThis.fetch = async (_url, init) => new Response(new ReadableStream({
+      start(controller) {
+        init!.signal!.addEventListener('abort', () => {
+          controller.error(new DOMException('Aborted', 'AbortError'));
+        }, { once: true });
+      },
+    }));
+    try {
+      await assert.rejects(new ExploreOpenRouterClient().mrPlan({
+        url: 'https://example.com', screenshotBase64: '', transformFamily: 'subset',
+      }), /timed out after 20ms/);
+    } finally {
+      if (originalTimeout === undefined) delete process.env.OPENROUTER_TIMEOUT_MS;
+      else process.env.OPENROUTER_TIMEOUT_MS = originalTimeout;
+    }
+  });
+
   it('retries an empty response and returns the next valid completion', async () => {
     process.env.OPENROUTER_API_KEY = 'test-key';
     process.env.OPENROUTER_EMPTY_CONTENT_MAX_RETRIES = '2';

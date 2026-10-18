@@ -458,7 +458,7 @@ export class ExploreOpenRouterClient {
     const timeout = setTimeout(() => controller.abort(), timeoutMs);
 
     try {
-      return await fetch(`${this.baseUrl}/chat/completions`, {
+      const response = await fetch(`${this.baseUrl}/chat/completions`, {
         method: 'POST',
         signal: controller.signal,
         headers: {
@@ -475,6 +475,11 @@ export class ExploreOpenRouterClient {
             : {}),
           messages,
         }),
+      });
+      // fetch resolves on headers; keep the deadline active until the body is read.
+      const body = await response.text();
+      return new Response(response.status === 204 ? null : body, {
+        status: response.status, statusText: response.statusText, headers: response.headers,
       });
     } catch (error) {
       if (error instanceof Error && error.name === 'AbortError') {
