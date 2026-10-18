@@ -37,13 +37,12 @@ export class SessionEventsService {
 
   private createStream(sessionId: string): Observable<MessageEvent> {
     return new Observable((subscriber) => {
-      const startedAt = Date.now();
       let lastJobState = new Map<string, string>();
       let lastMrStatus = new Map<string, string>();
       let lastLlmState = new Map<string, string>();
       let lastProbeState = new Map<string, string>();
-      let seenScreenshotIds = new Set<string>();
-      let seenMrIds = new Set<string>();
+      const seenScreenshotIds = new Set<string>();
+      const seenMrIds = new Set<string>();
       let lastControlStatus: string | null = null;
       let initialized = false;
       let callWatermark = new Date(0);
@@ -52,7 +51,9 @@ export class SessionEventsService {
 
       const poll = async () => {
         const reconcile = pollCount++ % 30 === 0;
-        const since = reconcile ? new Date(0) : new Date(callWatermark.getTime() - 5000);
+        const since = reconcile
+          ? new Date(0)
+          : new Date(callWatermark.getTime() - 5000);
         const nextWatermark = new Date();
         const session = await this.prisma.session.findUnique({
           where: { id: sessionId },
@@ -141,7 +142,10 @@ export class SessionEventsService {
         }
 
         const mrFamilies = new Map(
-          session.mrVersions.map((mr) => [mr.id, mr.mrDefinition.transformFamily]),
+          session.mrVersions.map((mr) => [
+            mr.id,
+            mr.mrDefinition.transformFamily,
+          ]),
         );
         const attributionContext = buildJobAttributionContext(
           session.jobs,
@@ -153,7 +157,9 @@ export class SessionEventsService {
             event: {
               type: 'session.control_changed',
               controlStatus: session.controlStatus,
-              changedAt: (session.controlStatusChangedAt ?? new Date()).toISOString(),
+              changedAt: (
+                session.controlStatusChangedAt ?? new Date()
+              ).toISOString(),
             },
             timestamp: session.controlStatusChangedAt ?? new Date(),
           });
@@ -166,10 +172,22 @@ export class SessionEventsService {
 
           const previous = lastJobState.get(job.id);
           const isNewOrChanged = previous !== key;
-          
+
           if (isNewOrChanged) {
-            const { llmCalls: _calls, payload: _payload, ...summary } = job;
-            timestampedEvents.push({ event: { type: 'job.updated', job: summary }, timestamp: job.finishedAt ?? job.startedAt ?? job.createdAt });
+            const summary = {
+              id: job.id,
+              type: job.type,
+              status: job.status,
+              mrVersionId: job.mrVersionId,
+              createdAt: job.createdAt,
+              startedAt: job.startedAt,
+              finishedAt: job.finishedAt,
+              errorMessage: job.errorMessage,
+            };
+            timestampedEvents.push({
+              event: { type: 'job.updated', job: summary },
+              timestamp: job.finishedAt ?? job.startedAt ?? job.createdAt,
+            });
           }
 
           if (job.type === JobType.probe) {
@@ -241,7 +259,8 @@ export class SessionEventsService {
         for (const snapshot of session.pageSnapshots) {
           if (!seenScreenshotIds.has(snapshot.id)) {
             seenScreenshotIds.add(snapshot.id);
-            const artifactId = snapshot.annotatedScreenshotId ?? snapshot.rawScreenshotId;
+            const artifactId =
+              snapshot.annotatedScreenshotId ?? snapshot.rawScreenshotId;
             const isProbeOutput =
               snapshot.jobId !== null && probeJobIds.has(snapshot.jobId);
             if (artifactId && !isProbeOutput) {
@@ -256,7 +275,9 @@ export class SessionEventsService {
           }
         }
 
-        timestampedEvents.sort((a, b) => a.timestamp.getTime() - b.timestamp.getTime());
+        timestampedEvents.sort(
+          (a, b) => a.timestamp.getTime() - b.timestamp.getTime(),
+        );
         const events = timestampedEvents.map((te) => te.event);
 
         lastJobState = jobState;
@@ -269,7 +290,10 @@ export class SessionEventsService {
         // Keep control and future jobs observable, including while the session is paused.
         return { events, terminal: false };
       };
-      return pollSse(subscriber, poll, { intervalMs: POLL_INTERVAL_MS, timeoutMs: STREAM_TIMEOUT_MS });
+      return pollSse(subscriber, poll, {
+        intervalMs: POLL_INTERVAL_MS,
+        timeoutMs: STREAM_TIMEOUT_MS,
+      });
     });
   }
 

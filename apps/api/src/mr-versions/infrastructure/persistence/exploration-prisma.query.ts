@@ -39,9 +39,8 @@ export class ExplorationPrismaQuery extends ExplorationQueryPort {
     });
 
     const snapshotIds = checkpoints.map((row) => row.snapshotId);
-    const traceBySnapshot = await this.tracePathQuery.resolveBySnapshotIds(
-      snapshotIds,
-    );
+    const traceBySnapshot =
+      await this.tracePathQuery.resolveBySnapshotIds(snapshotIds);
 
     const phaseGoals = parsePhaseGoals(mrVersion.explorationGoals);
     const checkpointStats = buildCheckpointStats(checkpoints);

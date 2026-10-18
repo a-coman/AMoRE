@@ -1,4 +1,8 @@
-import type { LlmCallDto, ProbeStatusDto, ScreenshotDto } from '@metamorph/api-client';
+import type {
+  LlmCallDto,
+  ProbeStatusDto,
+  ScreenshotDto,
+} from '@metamorph/api-client';
 import { JobStatus, JobType } from '../../../../generated/prisma/enums.js';
 import {
   type JobAttributionContext,
@@ -30,7 +34,9 @@ export function resolveProbeExecutedSteps(
   payload: Record<string, unknown> | null,
 ): unknown[] {
   const typed = payload as ProbeJobPayload | null;
-  const prefix = Array.isArray(typed?.validated_prefix) ? typed.validated_prefix : [];
+  const prefix = Array.isArray(typed?.validated_prefix)
+    ? typed.validated_prefix
+    : [];
   const batch = Array.isArray(typed?.probe_steps) ? typed.probe_steps : [];
   const mode = resolveProbeMode(payload);
   if (mode === 'prefix_sync') {
@@ -60,7 +66,9 @@ export function mapLlmCallStatus(responseJson: unknown): LlmCallDto['status'] {
   return 'done';
 }
 
-export function mapLlmPromptImages(value: unknown): LlmCallDto['userPromptImages'] {
+export function mapLlmPromptImages(
+  value: unknown,
+): LlmCallDto['userPromptImages'] {
   if (!value || typeof value !== 'object') {
     return null;
   }
@@ -71,7 +79,9 @@ export function mapLlmPromptImages(value: unknown): LlmCallDto['userPromptImages
   }
 
   const labels = Array.isArray(record.labels)
-    ? record.labels.filter((label): label is string => typeof label === 'string')
+    ? record.labels.filter(
+        (label): label is string => typeof label === 'string',
+      )
     : undefined;
 
   return {
@@ -179,9 +189,12 @@ export function mapProbeDto(
 ): ProbeStatusDto {
   const payload = input.job.payload as Record<string, unknown> | null;
   const executedSteps = resolveProbeExecutedSteps(payload);
-  const probeUpdatedAt = input.job.finishedAt ?? input.job.startedAt ?? input.job.createdAt;
+  const probeUpdatedAt =
+    input.job.finishedAt ?? input.job.startedAt ?? input.job.createdAt;
   const exploreJobId = (payload?.explore_job_id as string) ?? null;
-  const attribution = context ? resolveExploreAttribution(exploreJobId, context) : null;
+  const attribution = context
+    ? resolveExploreAttribution(exploreJobId, context)
+    : null;
 
   return {
     jobId: input.job.id,
@@ -190,7 +203,9 @@ export function mapProbeDto(
     transformFamily: attribution?.transformFamily ?? null,
     planLlmCallId: (payload?.plan_llm_call_id as string) ?? null,
     cycleIteration:
-      typeof payload?.cycle_iteration === 'number' ? payload.cycle_iteration : null,
+      typeof payload?.cycle_iteration === 'number'
+        ? payload.cycle_iteration
+        : null,
     status: mapProbeJobStatus(input.job.status),
     mode: resolveProbeMode(payload),
     phase: (payload?.phase as string) ?? null,

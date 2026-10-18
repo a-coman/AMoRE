@@ -1,10 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import {
-  type DomainError,
-  type Either,
-  left,
-  right,
-} from '@metamorph/utils';
+import { type DomainError, type Either, left, right } from '@metamorph/utils';
 import { SessionAggregate } from '../../domain/aggregates/session.aggregate.js';
 import { SessionNotFoundError } from '../../domain/errors/session.errors.js';
 import { DiscoverJobQueuedEvent } from '../../domain/events/discover-job-queued.event.js';
@@ -117,7 +112,9 @@ export class SessionService implements SessionPort {
         );
 
         if (result.isLeft()) {
-          throw new Error(result.value.errorMessage ?? 'Enqueue discover failed');
+          throw new Error(
+            result.value.errorMessage ?? 'Enqueue discover failed',
+          );
         }
 
         lastStatus = result.value.status;

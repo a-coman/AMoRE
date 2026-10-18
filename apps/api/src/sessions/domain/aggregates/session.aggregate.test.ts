@@ -11,10 +11,16 @@ describe('SessionAggregate.create', () => {
     assert.equal(session.jobsToPersist.length, 1);
     session.markPersisted();
     const job = session.queueDiscover();
-    assert.deepEqual(session.jobsToPersist.map((item) => item.id.value), [job.id.value]);
+    assert.deepEqual(
+      session.jobsToPersist.map((item) => item.id.value),
+      [job.id.value],
+    );
     session.markPersisted();
     assert.ok(session.markJobEnqueued(job.id.value).isRight());
-    assert.deepEqual(session.jobsToPersist.map((item) => item.id.value), [job.id.value]);
+    assert.deepEqual(
+      session.jobsToPersist.map((item) => item.id.value),
+      [job.id.value],
+    );
   });
 
   it('defaults transformFamilies to all four families', () => {

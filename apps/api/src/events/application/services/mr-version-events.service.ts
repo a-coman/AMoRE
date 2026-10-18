@@ -1,8 +1,14 @@
 import { Injectable, MessageEvent, NotFoundException } from '@nestjs/common';
 import type { MrVersionEvent } from '@metamorph/api-client';
-import { MrVersionStatus, RunStatus } from '../../../../generated/prisma/enums.js';
+import {
+  MrVersionStatus,
+  RunStatus,
+} from '../../../../generated/prisma/enums.js';
 import { PrismaService } from '../../../shared/infrastructure/prisma/prisma.service.js';
-import { TracePathQuery } from '../../infrastructure/trace-path.query.js';
+import {
+  TracePathQuery,
+  type TraceInfo,
+} from '../../infrastructure/trace-path.query.js';
 import { from, Observable, switchMap } from 'rxjs';
 import { pollSse } from '../sse-stream.utils.js';
 
@@ -55,9 +61,8 @@ export class MrVersionEventsService {
 
   private createStream(mrVersionId: string): Observable<MessageEvent> {
     return new Observable((subscriber) => {
-      const startedAt = Date.now();
       let lastStatus: string | null = null;
-      let seenCheckpointIds = new Set<string>();
+      const seenCheckpointIds = new Set<string>();
       let lastRunState = new Map<string, string>();
 
       const poll = async () => {
@@ -118,9 +123,12 @@ export class MrVersionEventsService {
           }
         }
 
-        const traceInfoMap = snapshotIdsForTrace.length > 0
-          ? await this.tracePathQuery.resolveBySnapshotIds(snapshotIdsForTrace)
-          : new Map();
+        const traceInfoMap =
+          snapshotIdsForTrace.length > 0
+            ? await this.tracePathQuery.resolveBySnapshotIds(
+                snapshotIdsForTrace,
+              )
+            : new Map<string, TraceInfo>();
 
         for (const checkpoint of mrVersion.explorationCheckpoints) {
           if (!seenCheckpointIds.has(checkpoint.id)) {
@@ -158,7 +166,9 @@ export class MrVersionEventsService {
         }
         lastRunState = runState;
 
-        timestampedEvents.sort((a, b) => a.timestamp.getTime() - b.timestamp.getTime());
+        timestampedEvents.sort(
+          (a, b) => a.timestamp.getTime() - b.timestamp.getTime(),
+        );
         const events = timestampedEvents.map((te) => te.event);
 
         const latestRun = mrVersion.runs[0];
@@ -170,7 +180,10 @@ export class MrVersionEventsService {
         return { events, terminal };
       };
 
-      return pollSse(subscriber, poll, { intervalMs: POLL_INTERVAL_MS, timeoutMs: STREAM_TIMEOUT_MS });
+      return pollSse(subscriber, poll, {
+        intervalMs: POLL_INTERVAL_MS,
+        timeoutMs: STREAM_TIMEOUT_MS,
+      });
     });
   }
 }

@@ -19,7 +19,7 @@ export default tseslint.config(
       },
       sourceType: 'commonjs',
       parserOptions: {
-        projectService: true,
+        projectService: { allowDefaultProject: ['test/*.ts'] },
         tsconfigRootDir: import.meta.dirname,
       },
     },
@@ -31,5 +31,10 @@ export default tseslint.config(
       '@typescript-eslint/no-unsafe-argument': 'warn',
       "prettier/prettier": ["error", { endOfLine: "auto" }],
     },
+  },
+  {
+    files: ['**/*.test.ts', 'test/**/*.ts'],
+    // node:test owns test promises; asynchronous test doubles may resolve immediately.
+    rules: { '@typescript-eslint/no-floating-promises': 'off', '@typescript-eslint/require-await': 'off' },
   },
 );

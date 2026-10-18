@@ -83,7 +83,7 @@ export class RunPrismaQuery extends RunQueryPort {
 
 function normalizeInputBundle(value: unknown): RunInputBundleDto {
   if (value !== null && typeof value === 'object' && !Array.isArray(value)) {
-    return value as RunInputBundleDto;
+    return value;
   }
   return {};
 }

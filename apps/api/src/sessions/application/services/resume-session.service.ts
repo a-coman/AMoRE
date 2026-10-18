@@ -117,7 +117,7 @@ export class ResumeSessionService {
       session.jobs.map((job) => this.publishPausedJob(session, job)),
     );
     const failed = publications.flatMap((result, index) =>
-      result.status === 'rejected' ? [session.jobs[index]!] : [],
+      result.status === 'rejected' ? [session.jobs[index]] : [],
     );
     if (failed.length > 0) {
       await this.prisma.$transaction(async (tx) => {
@@ -143,8 +143,8 @@ export class ResumeSessionService {
     }
     return right({
       controlStatus: SessionControlStatus.active,
-      jobId: session.jobs[0]!.id,
-      jobType: session.jobs[0]!.type,
+      jobId: session.jobs[0].id,
+      jobType: session.jobs[0].type,
     });
   }
 

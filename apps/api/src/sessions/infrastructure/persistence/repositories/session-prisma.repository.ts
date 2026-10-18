@@ -13,7 +13,9 @@ export class SessionPrismaRepository extends SessionRepositoryPort {
   async save(aggregate: SessionAggregate): Promise<void> {
     const data = SessionMapper.toPersistence(aggregate);
 
-    const dirtyIds = new Set(aggregate.jobsToPersist.map((job) => job.id.value));
+    const dirtyIds = new Set(
+      aggregate.jobsToPersist.map((job) => job.id.value),
+    );
     await this.prisma.$transaction(async (tx) => {
       await tx.session.upsert({
         where: { id: data.id },

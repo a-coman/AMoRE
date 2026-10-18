@@ -51,18 +51,16 @@ export class SessionAggregate extends AggregateRoot<SessionProps> {
 
     const initialJob = Job.createDiscover();
     const now = new Date();
-    const session = new SessionAggregate(
-      {
-        url: input.url,
-        mode: input.mode ?? SessionMode.hitl,
-        generateCount: input.generateCount ?? 1,
-        weakOracle: input.weakOracle ?? false,
-        transformFamilies: normalizeTransformFamilies(input.transformFamilies),
-        jobs: [initialJob],
-        createdAt: now,
-        updatedAt: now,
-      },
-    );
+    const session = new SessionAggregate({
+      url: input.url,
+      mode: input.mode ?? SessionMode.hitl,
+      generateCount: input.generateCount ?? 1,
+      weakOracle: input.weakOracle ?? false,
+      transformFamilies: normalizeTransformFamilies(input.transformFamilies),
+      jobs: [initialJob],
+      createdAt: now,
+      updatedAt: now,
+    });
 
     session.dirtyJobIds.add(initialJob.id.value);
     session.addDomainEvent(
@@ -75,7 +73,10 @@ export class SessionAggregate extends AggregateRoot<SessionProps> {
     return right(session);
   }
 
-  static reconstitute(props: SessionProps, id: UniqueEntityID): SessionAggregate {
+  static reconstitute(
+    props: SessionProps,
+    id: UniqueEntityID,
+  ): SessionAggregate {
     return new SessionAggregate(props, id);
   }
 

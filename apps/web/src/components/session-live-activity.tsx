@@ -1,5 +1,7 @@
 'use client';
 
+import Image from 'next/image';
+
 import { Fragment, useState, useCallback, useRef, useEffect, useLayoutEffect, useMemo, type ReactNode } from 'react';
 import {
   Sparkles,
@@ -60,7 +62,6 @@ import {
   resolveDefaultActivitySelection,
   syncActivitySelection,
   type ActivitySelection,
-  type ExploreJobAttributionMap,
 } from '@/lib/session-activity-by-family';
 import type {
   SessionEvent,
@@ -683,7 +684,10 @@ function SessionCaptureCard({
       {loading ? (
         <Skeleton className="w-full aspect-video" />
       ) : imageUrl ? (
-        <img
+        <Image
+      unoptimized
+      width={1280}
+      height={720}
           src={imageUrl}
           alt="Page screenshot"
           className="w-full aspect-video object-cover object-top"

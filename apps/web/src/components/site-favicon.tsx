@@ -1,5 +1,7 @@
 'use client';
 
+import Image from 'next/image';
+
 import { useState } from 'react';
 import { Globe } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -23,11 +25,11 @@ export function SiteFavicon({
   fallbackClassName,
   className,
 }: SiteFaviconProps) {
-  const [failed, setFailed] = useState(false);
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
   const { px, display, dimension } = SIZE[size];
   const src = getFaviconUrl(url, px);
 
-  if (!src || failed) {
+  if (!src || src === failedSrc) {
     return (
       <Globe
         className={cn(display, 'shrink-0 text-muted-foreground', fallbackClassName, className)}
@@ -37,13 +39,14 @@ export function SiteFavicon({
   }
 
   return (
-    <img
+    <Image
+      unoptimized
       src={src}
       alt=""
       width={dimension}
       height={dimension}
       className={cn(display, 'shrink-0 rounded-sm object-contain', className)}
-      onError={() => setFailed(true)}
+      onError={() => setFailedSrc(src)}
     />
   );
 }

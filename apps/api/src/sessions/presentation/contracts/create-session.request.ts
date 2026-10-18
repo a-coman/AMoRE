@@ -23,7 +23,9 @@ export class CreateSessionRequest {
 
   @IsOptional()
   @IsInt()
-  @Equals(1, { message: 'Only one MR per selected transform family is supported' })
+  @Equals(1, {
+    message: 'Only one MR per selected transform family is supported',
+  })
   generateCount?: number;
 
   @IsOptional()

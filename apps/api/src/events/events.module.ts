@@ -8,7 +8,12 @@ import { SessionEventsController } from './presentation/controllers/session-even
 
 @Module({
   controllers: [SessionEventsController, MrVersionEventsController],
-  providers: [SessionEventsService, SessionActivityService, MrVersionEventsService, TracePathQuery],
+  providers: [
+    SessionEventsService,
+    SessionActivityService,
+    MrVersionEventsService,
+    TracePathQuery,
+  ],
   exports: [TracePathQuery],
 })
 export class EventsModule {}

@@ -37,13 +37,14 @@ export class MinioStorageService {
       forcePathStyle: true,
     };
     this.client = new S3Client(clientConfig);
-    this.signingClient = new S3Client({ ...clientConfig, endpoint: this.publicEndpoint });
+    this.signingClient = new S3Client({
+      ...clientConfig,
+      endpoint: this.publicEndpoint,
+    });
   }
 
   async ping(): Promise<void> {
-    await this.client.send(
-      new HeadBucketCommand({ Bucket: this.bucket }),
-    );
+    await this.client.send(new HeadBucketCommand({ Bucket: this.bucket }));
   }
 
   async putObject(

@@ -1,5 +1,5 @@
 import type { SlotStep } from '../../domain/schemas/generation-slots.schema.js';
-import type { InventoryItem, PageSnapshotInventory } from '../../domain/schemas/page-snapshot.schema.js';
+import type { PageSnapshotInventory } from '../../domain/schemas/page-snapshot.schema.js';
 import { PlaybookCompileError, renderStepCode } from './playbook-compiler.js';
 import {
   applyResolvedTargetToStep,

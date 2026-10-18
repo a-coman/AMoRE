@@ -23,9 +23,7 @@ import {
 
 @Injectable()
 export class RabbitMqJobPublisherAdapter implements JobMessagePublisherPort {
-
   async publishDiscoverJob(payload: DiscoverJobMessagePayload): Promise<void> {
-
     const message: PlaywrightDiscoverJobMessage = {
       job_id: payload.jobId,
       session_id: payload.sessionId,
@@ -40,7 +38,6 @@ export class RabbitMqJobPublisherAdapter implements JobMessagePublisherPort {
   async publishExecutePairJob(
     payload: ExecutePairJobMessagePayload,
   ): Promise<void> {
-
     const message: PlaywrightExecutePairJobMessage = {
       job_id: payload.jobId,
       session_id: payload.sessionId,
@@ -56,7 +53,6 @@ export class RabbitMqJobPublisherAdapter implements JobMessagePublisherPort {
   }
 
   async publishProbeJob(payload: ProbeJobMessagePayload): Promise<void> {
-
     const message: PlaywrightProbeJobMessage = {
       job_id: payload.jobId,
       session_id: payload.sessionId,
@@ -71,7 +67,6 @@ export class RabbitMqJobPublisherAdapter implements JobMessagePublisherPort {
   async publishExploreUserResume(
     payload: ExploreUserResumeMessagePayload,
   ): Promise<void> {
-
     const message: LlmExploreUserResumeMessage = {
       job_id: payload.jobId,
       session_id: payload.sessionId,
@@ -83,7 +78,6 @@ export class RabbitMqJobPublisherAdapter implements JobMessagePublisherPort {
   }
 
   async publishExploreJob(payload: ExploreJobMessagePayload): Promise<void> {
-
     const message: LlmExploreJobMessage = {
       job_id: payload.jobId,
       session_id: payload.sessionId,
