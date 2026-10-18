@@ -38,7 +38,7 @@ import {
   ExploreLlmValidationError,
   formatLlmValidationErrorForPrompt,
 } from './explore-llm-validation.error.js';
-import type { ExploreLlmPromptAudit, ExploreLlmPromptImages } from './explore-llm-validation.error.js';
+import type { ExploreLlmPromptAudit, ExploreLlmPromptImages, ExploreLlmHttpAttempt } from './explore-llm-validation.error.js';
 import { logExploreLlmExchange } from './explore-llm-logger.js';
 import {
   buildOpenRouterResponseFormat,
@@ -59,6 +59,7 @@ type ChatCompletionResponse = {
 export type { ExploreLlmPromptAudit, ExploreLlmPromptImages } from './explore-llm-validation.error.js';
 
 export type ExploreLlmAudit = {
+  usage?: ExploreLlmPromptAudit['usage'];
   purpose: string;
   model: string;
   promptVersion: string;
@@ -226,6 +227,13 @@ export class ExploreOpenRouterClient {
     maxTokens?: number;
   }): Promise<ExploreLlmResult<T>> {
     const startedAt = Date.now();
+    const attempts: ExploreLlmHttpAttempt[] = [];
+    const usage = () => ({
+      tokensIn: sumAttemptTokens(attempts, "tokensIn"),
+      tokensOut: sumAttemptTokens(attempts, "tokensOut"),
+      latencyMs: Date.now() - startedAt,
+      httpAttempts: attempts,
+    });
     const screenshotCount = input.screenshotsBase64?.length ?? 0;
     const promptAudit = buildPromptAudit(input.system, input.userText, input.purpose, screenshotCount);
 
@@ -251,19 +259,16 @@ export class ExploreOpenRouterClient {
         input.schemaName,
         input.schema,
         input.maxTokens,
+        attempts,
       );
-      const { content, payload } = completion;
+      const { content } = completion;
 
       const parsed = parseLlmJsonContent(content);
       const normalized = input.normalize ? input.normalize(parsed) : parsed;
       const validated = input.schema.safeParse(normalized);
 
-      const latencyMs = Date.now() - startedAt;
-      const usage = {
-        tokensIn: payload.usage?.prompt_tokens ?? null,
-        tokensOut: payload.usage?.completion_tokens ?? null,
-        latencyMs,
-      };
+      promptAudit.usage = usage();
+      const recordedUsage = promptAudit.usage;
 
       if (!validated.success || validated.data === undefined) {
         const promptMessage = formatLlmValidationErrorForPrompt(
@@ -280,9 +285,9 @@ export class ExploreOpenRouterClient {
           userText: input.userText,
           system: input.system,
           screenshotCount,
-          latencyMs: usage.latencyMs,
-          tokensIn: usage.tokensIn,
-          tokensOut: usage.tokensOut,
+          latencyMs: recordedUsage.latencyMs,
+          tokensIn: recordedUsage.tokensIn,
+          tokensOut: recordedUsage.tokensOut,
           output: normalized,
           validationError: validated.error?.message ?? 'unknown',
         });
@@ -304,9 +309,9 @@ export class ExploreOpenRouterClient {
         userText: input.userText,
         system: input.system,
         screenshotCount,
-        latencyMs: usage.latencyMs,
-        tokensIn: usage.tokensIn,
-        tokensOut: usage.tokensOut,
+        latencyMs: recordedUsage.latencyMs,
+        tokensIn: recordedUsage.tokensIn,
+        tokensOut: recordedUsage.tokensOut,
         output,
       });
 
@@ -316,13 +321,14 @@ export class ExploreOpenRouterClient {
           purpose: input.purpose,
           model: this.model,
           promptVersion: input.promptVersion,
-          tokensIn: usage.tokensIn,
-          tokensOut: usage.tokensOut,
-          latencyMs: usage.latencyMs,
+          tokensIn: recordedUsage.tokensIn,
+          tokensOut: recordedUsage.tokensOut,
+          latencyMs: recordedUsage.latencyMs,
           ...promptAudit,
         },
       };
     } catch (error) {
+      promptAudit.usage = usage();
       if (error instanceof ExploreLlmValidationError) {
         throw error;
       }
@@ -337,13 +343,14 @@ export class ExploreOpenRouterClient {
     schemaName: string,
     zodSchema: unknown,
     maxTokens?: number,
+    attempts: ExploreLlmHttpAttempt[] = [],
   ): Promise<{
     content: string;
     payload: ChatCompletionResponse;
     responseFormat: OpenRouterResponseFormat;
   }> {
     let responseFormat = buildOpenRouterResponseFormat(zodSchema, schemaName);
-    let response = await this.postCompletion(messages, responseFormat, maxTokens);
+    let response = await this.postCompletion(messages, responseFormat, maxTokens, attempts);
 
     if (!response.ok) {
       const body = await response.text();
@@ -352,7 +359,7 @@ export class ExploreOpenRouterClient {
         isStructuredOutputUnsupported(response.status, body)
       ) {
         responseFormat = { type: 'json_object' };
-        response = await this.postCompletion(messages, responseFormat, maxTokens);
+        response = await this.postCompletion(messages, responseFormat, maxTokens, attempts);
         if (!response.ok) {
           const retryBody = await response.text();
           throw new Error(`OpenRouter request failed (${response.status}): ${retryBody}`);
@@ -371,7 +378,7 @@ export class ExploreOpenRouterClient {
 
     if (shouldFallbackToJsonObject) {
       responseFormat = { type: 'json_object' };
-      response = await this.postCompletion(messages, responseFormat, maxTokens);
+      response = await this.postCompletion(messages, responseFormat, maxTokens, attempts);
       if (!response.ok) {
         const body = await response.text();
         throw new Error(`OpenRouter request failed (${response.status}): ${body}`);
@@ -393,7 +400,7 @@ export class ExploreOpenRouterClient {
       );
 
       await this.waitBeforeEmptyContentRetry(retryNumber);
-      response = await this.postCompletion(messages, responseFormat, maxTokens);
+      response = await this.postCompletion(messages, responseFormat, maxTokens, attempts);
       if (!response.ok) {
         const body = await response.text();
         throw new Error(`OpenRouter request failed (${response.status}): ${body}`);
@@ -448,7 +455,14 @@ export class ExploreOpenRouterClient {
     messages: Array<{ role: string; content: unknown }>,
     responseFormat: OpenRouterResponseFormat,
     maxTokens?: number,
+    attempts: ExploreLlmHttpAttempt[] = [],
   ): Promise<Response> {
+    const startedAt = Date.now();
+    const attempt: ExploreLlmHttpAttempt = {
+      status: null, responseFormat: responseFormat.type, tokensIn: null, tokensOut: null,
+      costUsd: null, latencyMs: 0,
+    };
+    attempts.push(attempt);
     const plugins = openRouterPlugins(responseFormat);
     const temperature = process.env.OPENROUTER_TEMPERATURE
       ? Number(process.env.OPENROUTER_TEMPERATURE)
@@ -477,11 +491,19 @@ export class ExploreOpenRouterClient {
         }),
       });
       // fetch resolves on headers; keep the deadline active until the body is read.
+      attempt.status = response.status;
       const body = await response.text();
+      try {
+        const parsed = JSON.parse(body) as { usage?: { prompt_tokens?: number; completion_tokens?: number; cost?: number } };
+        attempt.tokensIn = finiteUsage(parsed.usage?.prompt_tokens);
+        attempt.tokensOut = finiteUsage(parsed.usage?.completion_tokens);
+        attempt.costUsd = finiteUsage(parsed.usage?.cost);
+      } catch { /* HTTP error responses need not contain JSON. */ }
       return new Response(response.status === 204 ? null : body, {
         status: response.status, statusText: response.statusText, headers: response.headers,
       });
     } catch (error) {
+      attempt.error = error instanceof Error ? error.message : String(error);
       if (error instanceof Error && error.name === 'AbortError') {
         throw new Error(
           `OpenRouter request timed out after ${timeoutMs}ms (model=${this.model})`,
@@ -489,6 +511,7 @@ export class ExploreOpenRouterClient {
       }
       throw error;
     } finally {
+      attempt.latencyMs = Date.now() - startedAt;
       clearTimeout(timeout);
     }
   }
@@ -790,4 +813,13 @@ function buildPromptAudit(
         ? { count: screenshotCount, labels: buildPromptImageLabels(purpose, screenshotCount) }
         : null,
   };
+}
+
+function finiteUsage(value: unknown): number | null {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : null;
+}
+
+function sumAttemptTokens(attempts: ExploreLlmHttpAttempt[], key: 'tokensIn' | 'tokensOut'): number | null {
+  const known = attempts.map(attempt => attempt[key]).filter((value): value is number => value !== null);
+  return known.length ? known.reduce((sum, value) => sum + value, 0) : null;
 }

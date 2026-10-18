@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { afterEach, describe, it } from 'node:test';
+import { ExploreLlmValidationError } from './explore-llm-validation.error.js';
 import { ExploreOpenRouterClient } from './explore-openrouter.client.js';
 
 const originalFetch = globalThis.fetch;
@@ -84,7 +85,7 @@ describe('ExploreOpenRouterClient empty-content retries', () => {
     globalThis.fetch = async () => {
       fetchCalls += 1;
       return fetchCalls === 1
-        ? jsonResponse({ choices: [{ message: { content: '' } }] })
+        ? jsonResponse({ choices: [{ message: { content: '' } }], usage: { prompt_tokens: 5, completion_tokens: 3 } })
         : jsonResponse({
             choices: [{ message: { content: validMrPlanContent() } }],
             usage: { prompt_tokens: 10, completion_tokens: 20 },
@@ -99,6 +100,9 @@ describe('ExploreOpenRouterClient empty-content retries', () => {
     });
 
     assert.equal(fetchCalls, 2);
+    assert.equal(result.audit.tokensIn, 15);
+    assert.equal(result.audit.tokensOut, 23);
+    assert.equal(result.audit.usage?.httpAttempts.length, 2);
     assert.equal(result.output.mr_definition.transformation.transform_family, 'subset');
   });
 
@@ -125,4 +129,17 @@ describe('ExploreOpenRouterClient empty-content retries', () => {
 
     assert.equal(fetchCalls, 3);
   });
+});
+
+it('preserves provider usage when output validation fails', async () => {
+  process.env.OPENROUTER_API_KEY = 'test-key';
+  globalThis.fetch = async () => jsonResponse({ choices: [{ message: { content: '{"invalid":true}' } }],
+    usage: { prompt_tokens: 10, completion_tokens: 4, cost: 0.001 } });
+  await assert.rejects(new ExploreOpenRouterClient().mrPlan({ url: 'https://example.com', screenshotBase64: '', transformFamily: 'subset' }),
+    (error: unknown) => {
+      assert.ok(error instanceof ExploreLlmValidationError);
+      assert.equal(error.promptAudit?.usage?.tokensIn, 10);
+      assert.equal(error.promptAudit?.usage?.httpAttempts[0]?.costUsd, 0.001);
+      return true;
+    });
 });

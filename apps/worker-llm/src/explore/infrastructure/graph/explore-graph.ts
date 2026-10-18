@@ -156,6 +156,7 @@ async function runTrackedLlmCall<T>(
       responseJson: meta.enrichFailureResponse?.(message),
       ...(promptAudit
         ? {
+            usage: promptAudit.usage,
             systemPrompt: promptAudit.systemPrompt,
             userPrompt: promptAudit.userPrompt,
             userPromptImages: promptAudit.userPromptImages,
@@ -1240,7 +1241,8 @@ export function buildExploreGraph(deps: ExploreGraphDeps) {
           error: message,
           ...(promptAudit
             ? {
-                systemPrompt: promptAudit.systemPrompt,
+                usage: promptAudit.usage,
+            systemPrompt: promptAudit.systemPrompt,
                 userPrompt: promptAudit.userPrompt,
                 userPromptImages: promptAudit.userPromptImages,
               }
@@ -1263,6 +1265,7 @@ export function buildExploreGraph(deps: ExploreGraphDeps) {
             observables: result.output.observables,
             error: validationError,
           },
+          usage: result.audit.usage,
           systemPrompt: result.audit.systemPrompt,
           userPrompt: result.audit.userPrompt,
           userPromptImages: result.audit.userPromptImages,
@@ -1288,6 +1291,7 @@ export function buildExploreGraph(deps: ExploreGraphDeps) {
             observables: result.output.observables,
             error: message,
           },
+          usage: result.audit.usage,
           systemPrompt: result.audit.systemPrompt,
           userPrompt: result.audit.userPrompt,
           userPromptImages: result.audit.userPromptImages,
@@ -1334,7 +1338,8 @@ export function buildExploreGraph(deps: ExploreGraphDeps) {
                   observables: result.output.observables,
                   error: message,
                 },
-                systemPrompt: result.audit.systemPrompt,
+                usage: result.audit.usage,
+          systemPrompt: result.audit.systemPrompt,
                 userPrompt: result.audit.userPrompt,
                 userPromptImages: result.audit.userPromptImages,
               }

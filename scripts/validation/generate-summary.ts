@@ -213,7 +213,7 @@ async function main(): Promise<void> {
           tokensIn: number;
           tokensOut: number;
           latencyMs: number;
-          costUsd: number;
+          costUsd: number | null;
           latencyPerCall: {
             count: number;
             median: number | null;
@@ -231,7 +231,7 @@ async function main(): Promise<void> {
         tokensIn: number;
         tokensOut: number;
         latencyMs: number;
-        costUsd: number;
+        costUsd: number | null;
         latencyPerCall: { median: number | null };
       }>;
       perSessionFamily: Array<{
@@ -243,7 +243,7 @@ async function main(): Promise<void> {
         tokensIn: number;
         tokensOut: number;
         latencyMs: number;
-        costUsd: number;
+        costUsd: number | null;
         latencyPerCall: { median: number | null };
       }>;
       perFamily: Array<{
@@ -253,7 +253,7 @@ async function main(): Promise<void> {
         tokensIn: number;
         tokensOut: number;
         latencyMs: number;
-        costUsd: number;
+        costUsd: number | null;
         latencyPerCall: { median: number | null };
       }>;
       total: {
@@ -261,7 +261,7 @@ async function main(): Promise<void> {
         tokensIn: number;
         tokensOut: number;
         latencyMs: number;
-        costUsd: number;
+        costUsd: number | null;
       };
     };
     const agg = llmCost.successfulMrs.aggregate;
@@ -657,7 +657,7 @@ function formatLlmPhase(phase: unknown): string {
     tokensIn?: number;
     tokensOut?: number;
     latencyMs?: number;
-    costUsd?: number;
+    costUsd?: number | null;
     latencyPerCall?: { median?: number | null };
   };
   return [
@@ -666,7 +666,7 @@ function formatLlmPhase(phase: unknown): string {
     `tokensOut=${row.tokensOut ?? 0}`,
     `latencySum=${formatMs(row.latencyMs ?? null)}`,
     `latencyMedian=${formatMs(row.latencyPerCall?.median ?? null)}`,
-    `cost=${formatUsd(row.costUsd ?? 0)}`,
+    `cost=${formatUsd(row.costUsd ?? null)}`,
   ].join(', ');
 }
 

@@ -1,3 +1,4 @@
+import type { ExploreLlmUsage } from '../openrouter/explore-llm-validation.error.js';
 import {
   OBSERVATION_SPEC_SCHEMA_VERSION,
   type CompilePlaybookResult,
@@ -192,17 +193,20 @@ export class ExplorationPrismaRepository {
         systemPrompt: input.audit.systemPrompt,
         userPrompt: input.audit.userPrompt,
         userPromptImages: input.audit.userPromptImages as Prisma.InputJsonValue,
-        responseJson: input.responseJson as Prisma.InputJsonValue,
+        responseJson: withUsage(input.responseJson, input.audit.usage),
         completedAt: new Date(),
       },
     });
   }
 
   async patchLlmCallResponse(input: { id: string; responseJson: unknown }): Promise<void> {
+    const existing = await prisma.llmCall.findUniqueOrThrow({ where: { id: input.id }, select: { responseJson: true } });
+    const metadata = existing.responseJson && typeof existing.responseJson === 'object' && !Array.isArray(existing.responseJson)
+      ? existing.responseJson._llm_usage : undefined;
     await prisma.llmCall.update({
       where: { id: input.id },
       data: {
-        responseJson: input.responseJson as Prisma.InputJsonValue,
+        responseJson: { ...responseRecord(input.responseJson), ...(metadata !== undefined ? { _llm_usage: metadata } : {}) } as Prisma.InputJsonValue,
       },
     });
   }
@@ -210,6 +214,7 @@ export class ExplorationPrismaRepository {
   async failLlmCall(input: {
     id: string;
     error: string;
+    usage?: ExploreLlmUsage;
     responseJson?: unknown;
     systemPrompt?: string;
     userPrompt?: string;
@@ -223,7 +228,8 @@ export class ExplorationPrismaRepository {
         ...(input.userPromptImages !== undefined
           ? { userPromptImages: input.userPromptImages as Prisma.InputJsonValue }
           : {}),
-        responseJson: (input.responseJson ?? { error: input.error }) as Prisma.InputJsonValue,
+        ...(input.usage ? { tokensIn: input.usage.tokensIn, tokensOut: input.usage.tokensOut, latencyMs: input.usage.latencyMs } : {}),
+        responseJson: withUsage(input.responseJson ?? { error: input.error }, input.usage),
         completedAt: new Date(),
       },
     });
@@ -275,4 +281,13 @@ export class ExplorationPrismaRepository {
       error: job.errorMessage ?? undefined };
   }
 
+}
+
+function responseRecord(response: unknown): Record<string, unknown> {
+  return response && typeof response === 'object' && !Array.isArray(response)
+    ? response as Record<string, unknown> : { output: response };
+}
+
+function withUsage(response: unknown, usage?: ExploreLlmUsage): Prisma.InputJsonValue {
+  return { ...responseRecord(response), ...(usage ? { _llm_usage: usage } : {}) } as unknown as Prisma.InputJsonValue;
 }

@@ -6,7 +6,25 @@ export type ExploreLlmPromptImages = {
   labels?: string[];
 };
 
+export type ExploreLlmHttpAttempt = {
+  status: number | null;
+  responseFormat: string;
+  tokensIn: number | null;
+  tokensOut: number | null;
+  costUsd: number | null;
+  latencyMs: number;
+  error?: string;
+};
+
+export type ExploreLlmUsage = {
+  tokensIn: number | null;
+  tokensOut: number | null;
+  latencyMs: number;
+  httpAttempts: ExploreLlmHttpAttempt[];
+};
+
 export type ExploreLlmPromptAudit = {
+  usage?: ExploreLlmUsage;
   systemPrompt: string;
   userPrompt: string;
   userPromptImages: ExploreLlmPromptImages | null;
