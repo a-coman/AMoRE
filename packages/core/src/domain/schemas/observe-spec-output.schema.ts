@@ -12,4 +12,4 @@ export const ObserveSpecOutputSchema = z.object({
 
 export type ObserveSpecOutput = z.infer<typeof ObserveSpecOutputSchema>;
 
-export const OBSERVE_SPEC_PROMPT_VERSION = 'observe-spec-v1';
+export const OBSERVE_SPEC_PROMPT_VERSION = 'observe-spec-v2';

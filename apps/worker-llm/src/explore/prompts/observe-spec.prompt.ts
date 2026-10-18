@@ -27,15 +27,14 @@ function buildFamilyObserveRules(transformFamily: TransformFamily): string[] {
   switch (transformFamily) {
     case 'inverse':
       return [
-        '- For inverse: source records state P after applying T; follow_up records state after reaching P and applying T⁻¹.',
-        '- Use equal for observables that should stay unchanged across undo (header chrome, cart label, persistent nav).',
-        '- Use not_equal for observables that encode T itself (search input value, pathname, active filter chips).',
-        '- Never use equal on a field your rationale says should change after undo.',
-        '- Include at least one not_equal observable that captures the undone transformation.',
+        '- For inverse: source records baseline S before T; follow_up rebuilds S, applies T and undoes T.',
+        '- Use equal to verify that the transformed property returns to baseline S.',
+        '- Do not compare T(S) with the undone state or use not_equal as proof of restoration.',
+        '- Measure the query, filter or other state affected by T, not incidental header chrome.',
       ];
     case 'subset':
       return [
-        '- For subset: include a numeric count observable with compare cardinality_lte when relevant.',
+        '- For subset: include at least one numeric result-count observable with compare cardinality_lte. This checks count monotonicity, not membership of the complete result set.',
       ];
     case 'idempotence':
       return [
@@ -90,6 +89,8 @@ export function buildObserveSpecSystemPrompt(transformFamily: TransformFamily): 
     '- list_texts → string[]',
     '- presence → boolean',
     '- compare cardinality_lte requires valueType number (use number_from_label, not list_texts)',
+    '- list_texts compares only the selected sample of anchored elements; it does not enumerate a complete collection.',
+    '- An empty incidental string is not useful evidence. Select stable observables that measure the transformation.',
     '</binding_value_types>',
     '<rules>',
     `- Pick ${OBSERVE_SPEC_MIN_OBSERVABLES} to ${OBSERVE_SPEC_MAX_OBSERVABLES} observables that should be stable under the MR transformation.`,

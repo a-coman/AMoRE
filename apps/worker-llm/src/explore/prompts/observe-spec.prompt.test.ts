@@ -81,10 +81,10 @@ describe('buildObserveSpecSystemPrompt allowed values', () => {
   it('documents inverse compare steering rules', () => {
     const prompt = buildObserveSpecSystemPrompt('inverse');
 
-    assert.match(prompt, /not_equal:/);
-    assert.match(prompt, /Use not_equal for observables that encode T itself/);
-    assert.match(prompt, /Never use equal on a field your rationale says should change after undo/);
-    assert.match(prompt, /Include at least one not_equal observable/);
+    assert.doesNotMatch(prompt, /not_equal:/);
+    assert.match(prompt, /baseline S before T/);
+    assert.match(prompt, /Use equal to verify/);
+    assert.match(prompt, /not_equal as proof of restoration/);
   });
 });
 
