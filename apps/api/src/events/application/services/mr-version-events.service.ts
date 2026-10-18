@@ -1,9 +1,6 @@
 import { Injectable, MessageEvent, NotFoundException } from '@nestjs/common';
 import type { MrVersionEvent } from '@metamorph/api-client';
-import {
-  MrVersionStatus,
-  RunStatus,
-} from '../../../../generated/prisma/enums.js';
+import { MrVersionStatus } from '../../../../generated/prisma/enums.js';
 import { PrismaService } from '../../../shared/infrastructure/prisma/prisma.service.js';
 import {
   TracePathQuery,
@@ -14,27 +11,6 @@ import { pollSse } from '../sse-stream.utils.js';
 
 const STREAM_TIMEOUT_MS = 30 * 60 * 1000;
 const POLL_INTERVAL_MS = 1000;
-
-function isStreamTerminal(
-  status: MrVersionStatus,
-  latestRunStatus: RunStatus | null,
-): boolean {
-  if (
-    status === MrVersionStatus.draft_pending_hitl ||
-    status === MrVersionStatus.exploration_failed
-  ) {
-    return true;
-  }
-
-  if (status === MrVersionStatus.approved && latestRunStatus !== null) {
-    return (
-      latestRunStatus === RunStatus.completed ||
-      latestRunStatus === RunStatus.failed
-    );
-  }
-
-  return false;
-}
 
 @Injectable()
 export class MrVersionEventsService {
@@ -171,11 +147,10 @@ export class MrVersionEventsService {
         );
         const events = timestampedEvents.map((te) => te.event);
 
-        const latestRun = mrVersion.runs[0];
-        const terminal = isStreamTerminal(
-          mrVersion.status,
-          latestRun?.status ?? null,
-        );
+        // Draft approval and later replays can create work on the same MR.
+        // Keep watching those transitions until timeout; only failed exploration is terminal.
+        const terminal =
+          mrVersion.status === MrVersionStatus.exploration_failed;
 
         return { events, terminal };
       };
