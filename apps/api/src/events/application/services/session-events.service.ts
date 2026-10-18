@@ -1,9 +1,9 @@
 import { Injectable, MessageEvent, NotFoundException } from '@nestjs/common';
 import type { SessionEvent } from '@metamorph/api-client';
-import { MrVersionStatus, JobType, JobStatus } from '../../../../generated/prisma/enums.js';
+import { JobType } from '../../../../generated/prisma/enums.js';
 import { PrismaService } from '../../../shared/infrastructure/prisma/prisma.service.js';
 import { from, Observable, switchMap } from 'rxjs';
-import { closeSseStream } from '../sse-stream.utils.js';
+import { pollSse } from '../sse-stream.utils.js';
 import {
   mapLlmCallDto,
   mapProbeDto,
@@ -14,21 +14,6 @@ import { buildJobAttributionContext } from '../mappers/explore-job-attribution.j
 
 const STREAM_TIMEOUT_MS = 30 * 60 * 1000;
 const POLL_INTERVAL_MS = 1000;
-
-const MR_TERMINAL_STATUSES = new Set<string>([
-  MrVersionStatus.draft_pending_hitl,
-  MrVersionStatus.exploration_failed,
-  MrVersionStatus.approved,
-  MrVersionStatus.replayable,
-  MrVersionStatus.stale,
-  MrVersionStatus.violation_pending_triage,
-]);
-
-const TERMINAL_JOB_STATUSES = new Set<JobStatus>([
-  JobStatus.done,
-  JobStatus.failed,
-  JobStatus.enqueue_failed,
-]);
 
 @Injectable()
 export class SessionEventsService {
@@ -61,9 +46,14 @@ export class SessionEventsService {
       let seenMrIds = new Set<string>();
       let lastControlStatus: string | null = null;
       let initialized = false;
-      let timer: ReturnType<typeof setInterval> | undefined;
+      let callWatermark = new Date(0);
+      let pollCount = 0;
+      const snapshotsByJob = new Map<string, { id: string }>();
 
       const poll = async () => {
+        const reconcile = pollCount++ % 30 === 0;
+        const since = reconcile ? new Date(0) : new Date(callWatermark.getTime() - 5000);
+        const nextWatermark = new Date();
         const session = await this.prisma.session.findUnique({
           where: { id: sessionId },
           select: {
@@ -81,6 +71,7 @@ export class SessionEventsService {
                 finishedAt: true,
                 errorMessage: true,
                 llmCalls: {
+                  where: { updatedAt: { gte: since } },
                   select: {
                     id: true,
                     jobId: true,
@@ -116,6 +107,7 @@ export class SessionEventsService {
               orderBy: { createdAt: 'desc' },
             },
             pageSnapshots: {
+              where: { id: { notIn: [...seenScreenshotIds] } },
               select: {
                 id: true,
                 jobId: true,
@@ -125,33 +117,28 @@ export class SessionEventsService {
                 rawScreenshotId: true,
               },
               orderBy: { createdAt: 'asc' },
-              take: 20,
             },
           },
         });
 
         if (!session) {
-          closeSseStream(subscriber, timer);
           return null;
         }
 
         type TimestampedEvent = { event: SessionEvent; timestamp: Date };
         const timestampedEvents: TimestampedEvent[] = [];
-        const isInitialPoll = !initialized;
         const jobState = new Map<string, string>();
         const mrState = new Map<string, string>();
         const probeState = new Map<string, string>();
-        const llmState = new Map<string, string>();
+        const llmState = new Map(lastLlmState);
         const probeJobIds = new Set(
           session.jobs
             .filter((job) => job.type === JobType.probe)
             .map((job) => job.id),
         );
-        const snapshotByJobId = new Map(
-          session.pageSnapshots
-            .filter((snapshot) => snapshot.jobId !== null)
-            .map((snapshot) => [snapshot.jobId as string, snapshot]),
-        );
+        for (const snapshot of session.pageSnapshots) {
+          if (snapshot.jobId) snapshotsByJob.set(snapshot.jobId, snapshot);
+        }
 
         const mrFamilies = new Map(
           session.mrVersions.map((mr) => [mr.id, mr.mrDefinition.transformFamily]),
@@ -161,7 +148,7 @@ export class SessionEventsService {
           mrFamilies,
         );
 
-        if (initialized && lastControlStatus !== session.controlStatus) {
+        if (!initialized || lastControlStatus !== session.controlStatus) {
           timestampedEvents.push({
             event: {
               type: 'session.control_changed',
@@ -180,20 +167,9 @@ export class SessionEventsService {
           const previous = lastJobState.get(job.id);
           const isNewOrChanged = previous !== key;
           
-          if (initialized && isNewOrChanged) {
-            timestampedEvents.push({
-              event: { type: 'job.updated', job },
-              timestamp: job.startedAt ?? job.createdAt,
-            });
-          } else if (
-            isInitialPoll &&
-            job.type === JobType.explore &&
-            TERMINAL_JOB_STATUSES.has(job.status)
-          ) {
-            timestampedEvents.push({
-              event: { type: 'job.updated', job },
-              timestamp: job.finishedAt ?? job.startedAt ?? job.createdAt,
-            });
+          if (isNewOrChanged) {
+            const { llmCalls: _calls, payload: _payload, ...summary } = job;
+            timestampedEvents.push({ event: { type: 'job.updated', job: summary }, timestamp: job.finishedAt ?? job.startedAt ?? job.createdAt });
           }
 
           if (job.type === JobType.probe) {
@@ -201,8 +177,8 @@ export class SessionEventsService {
             probeState.set(job.id, probeKey);
 
             const prevProbe = lastProbeState.get(job.id);
-            if (initialized && prevProbe !== probeKey) {
-              const outputSnapshot = snapshotByJobId.get(job.id);
+            if (prevProbe !== probeKey) {
+              const outputSnapshot = snapshotsByJob.get(job.id);
               const probe = mapProbeDto(
                 {
                   job,
@@ -221,7 +197,7 @@ export class SessionEventsService {
             const llmKey = this.llmStateKey(llmCall);
             llmState.set(llmCall.id, llmKey);
             const prevLlm = lastLlmState.get(llmCall.id);
-            if (initialized && prevLlm !== llmKey) {
+            if (prevLlm !== llmKey) {
               const llmCallDto = mapLlmCallDto(llmCall, attributionContext);
               timestampedEvents.push({
                 event: { type: 'llm.status', llmCall: llmCallDto },
@@ -265,9 +241,6 @@ export class SessionEventsService {
         for (const snapshot of session.pageSnapshots) {
           if (!seenScreenshotIds.has(snapshot.id)) {
             seenScreenshotIds.add(snapshot.id);
-            if (!initialized) {
-              continue;
-            }
             const artifactId = snapshot.annotatedScreenshotId ?? snapshot.rawScreenshotId;
             const isProbeOutput =
               snapshot.jobId !== null && probeJobIds.has(snapshot.jobId);
@@ -292,62 +265,23 @@ export class SessionEventsService {
         lastLlmState = llmState;
         initialized = true;
 
-        const latestMr = session.mrVersions[0];
-        const terminal =
-          latestMr !== undefined && MR_TERMINAL_STATUSES.has(latestMr.status);
-
-        return { events, terminal };
+        callWatermark = nextWatermark;
+        // Keep control and future jobs observable, including while the session is paused.
+        return { events, terminal: false };
       };
-
-      const handlePollResult = (result: { events: SessionEvent[]; terminal: boolean } | null) => {
-        if (!result) {
-          return true;
-        }
-
-        for (const event of result.events) {
-          subscriber.next({ data: event });
-        }
-
-        if (
-          result.terminal ||
-          Date.now() - startedAt >= STREAM_TIMEOUT_MS
-        ) {
-          closeSseStream(subscriber, timer);
-          return true;
-        }
-        return false;
-      };
-
-      void poll()
-        .then((result) => {
-          const done = handlePollResult(result);
-          if (!done) {
-            timer = setInterval(() => {
-              void poll()
-                .then(handlePollResult)
-                .catch(() => {
-                  closeSseStream(subscriber, timer);
-                });
-            }, POLL_INTERVAL_MS);
-          }
-        })
-        .catch(() => {
-          closeSseStream(subscriber, timer);
-        });
-
-      return () => {
-        if (timer) clearInterval(timer);
-      };
+      return pollSse(subscriber, poll, { intervalMs: POLL_INTERVAL_MS, timeoutMs: STREAM_TIMEOUT_MS });
     });
   }
 
   private llmStateKey(llmCall: {
     responseJson: unknown;
+    updatedAt: Date;
     tokensIn: number | null;
     tokensOut: number | null;
     latencyMs: number | null;
   }): string {
     return [
+      llmCall.updatedAt.toISOString(),
       mapLlmCallStatus(llmCall.responseJson),
       llmCall.tokensIn,
       llmCall.tokensOut,

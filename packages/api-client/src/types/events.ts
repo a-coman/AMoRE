@@ -99,6 +99,7 @@ export type SessionScreenshotEvent = {
 
 export type SessionStreamEndEvent = {
   type: 'stream.end';
+  reason?: 'complete' | 'timeout';
 };
 
 export type SessionControlChangedEvent = {
@@ -143,6 +144,7 @@ export type MrRunUpdatedEvent = {
 
 export type MrStreamEndEvent = {
   type: 'stream.end';
+  reason?: 'complete' | 'timeout';
 };
 
 export type MrVersionEvent =

@@ -5,6 +5,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useEffectEvent,
   useRef,
   useState,
   type ReactNode,
@@ -93,12 +94,12 @@ export function useSubscribeSessionEvents(handler: SessionEventHandler) {
     throw new Error('useSubscribeSessionEvents requires SessionEventsProvider');
   }
 
-  const handlerRef = useRef(handler);
-  handlerRef.current = handler;
+  const receive = useEffectEvent(handler);
+  const subscribe = ctx.subscribe;
 
   useEffect(() => {
-    return ctx.subscribe((event) => handlerRef.current(event));
-  }, [ctx]);
+    return subscribe((event) => receive(event));
+  }, [subscribe]);
 }
 
 export function useSessionEventsConnection(): SseConnectionState {
