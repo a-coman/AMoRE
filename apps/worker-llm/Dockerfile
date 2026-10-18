@@ -5,6 +5,8 @@ RUN npm install -g pnpm@11.5.0
 WORKDIR /app
 
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml turbo.json .npmrc tsconfig.base.json ./
+COPY packages/job-runtime/package.json packages/job-runtime/
+COPY packages/job-runtime/tsconfig.json packages/job-runtime/
 COPY packages/contracts/package.json packages/contracts/
 COPY packages/contracts/tsconfig.json packages/contracts/
 COPY packages/core/package.json packages/core/
@@ -27,6 +29,7 @@ RUN pnpm install --frozen-lockfile \
   --filter @metamorph/worker-llm... \
   --filter @metamorph/api...
 
+COPY packages/job-runtime packages/job-runtime
 COPY packages/contracts packages/contracts
 COPY packages/core packages/core
 COPY packages/utils packages/utils
@@ -36,6 +39,7 @@ COPY apps/worker-llm apps/worker-llm
 
 RUN pnpm --filter @metamorph/worker-llm exec prisma generate \
       --schema=../api/prisma/schema.prisma \
+  && pnpm --filter @metamorph/job-runtime build \
   && pnpm --filter @metamorph/contracts build \
   && pnpm --filter @metamorph/utils build \
   && pnpm --filter @metamorph/session-control build \

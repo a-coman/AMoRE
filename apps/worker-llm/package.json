@@ -28,7 +28,8 @@
     "amqplib": "^0.10.9",
     "dotenv": "^17.4.2",
     "pg": "^8.21.0",
-    "zod-to-json-schema": "^3.25.2"
+    "zod-to-json-schema": "^3.25.2",
+    "@metamorph/job-runtime": "workspace:*"
   },
   "devDependencies": {
     "@types/amqplib": "^0.10.8",
