@@ -87,6 +87,7 @@ services:
       context: .
       dockerfile: apps/worker-playwright/Dockerfile
     container_name: metamorph-worker-playwright
+    stop_grace_period: 5m
     init: true
     working_dir: /app
     depends_on:
@@ -117,6 +118,7 @@ services:
       context: .
       dockerfile: apps/worker-llm/Dockerfile
     container_name: metamorph-worker-llm
+    stop_grace_period: 5m
     init: true
     working_dir: /app
     depends_on:

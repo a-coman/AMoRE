@@ -21,6 +21,7 @@ const JOB_TYPE_LABELS: Record<string, string> = {
 
 const STATUS_MAP: Record<string, StatusConfig> = {
   // Job statuses
+  waiting: { label: 'Waiting for probe', type: 'info', icon: Clock },
   pending_enqueue: { label: 'Pending', type: 'neutral', icon: Clock },
   queued: { label: 'Queued', type: 'neutral', icon: Clock },
   running: { label: 'Running', type: 'active', icon: Play },

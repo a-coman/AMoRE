@@ -13,6 +13,19 @@ import {
 } from '../../domain/errors/session.errors.js';
 import { JobMessagePublisherPort } from '../ports/job-message-publisher.port.js';
 
+type ResumableSession = {
+  id: string;
+  url: string;
+  jobs: {
+    id: string;
+    type: JobType;
+    mrVersionId: string | null;
+    payload: unknown;
+    startedAt: Date | null;
+    runs: { id: string }[];
+  }[];
+};
+
 export type ResumeSessionResult = {
   controlStatus: SessionControlStatus;
   jobId: string;
@@ -26,96 +39,112 @@ export class ResumeSessionService {
     private readonly jobMessagePublisher: JobMessagePublisherPort,
   ) {}
 
-  async resume(sessionId: string): Promise<Either<DomainError, ResumeSessionResult>> {
-    const session = await this.prisma.session.findUnique({
-      where: { id: sessionId },
-      select: {
-        id: true,
-        url: true,
-        controlStatus: true,
-        jobs: {
-          where: { status: JobStatus.paused },
-          orderBy: { updatedAt: 'desc' },
-          take: 1,
-          select: {
-            id: true,
-            type: true,
-            mrVersionId: true,
-            payload: true,
-            startedAt: true,
-            runs: {
-              select: { id: true },
-              take: 1,
-              orderBy: { createdAt: 'desc' },
+  async resume(
+    sessionId: string,
+  ): Promise<Either<DomainError, ResumeSessionResult>> {
+    const prepared = await this.prisma.$transaction<
+      Either<DomainError, ResumableSession>
+    >(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM sessions WHERE id=${sessionId}::uuid FOR UPDATE`;
+      const session = await tx.session.findUnique({
+        where: { id: sessionId },
+        select: {
+          id: true,
+          url: true,
+          controlStatus: true,
+          jobs: {
+            where: { status: JobStatus.paused },
+            orderBy: { updatedAt: 'desc' },
+            select: {
+              id: true,
+              type: true,
+              mrVersionId: true,
+              payload: true,
+              startedAt: true,
+              runs: {
+                select: { id: true },
+                take: 1,
+                orderBy: { createdAt: 'desc' },
+              },
             },
           },
         },
-      },
+      });
+
+      if (!session) {
+        return left(new SessionNotFoundError(sessionId));
+      }
+
+      if (session.controlStatus !== SessionControlStatus.paused) {
+        return left(
+          new SessionNotResumableError(
+            sessionId,
+            `control status is ${session.controlStatus}`,
+          ),
+        );
+      }
+
+      const pausedJob = session.jobs[0];
+      if (!pausedJob) {
+        return left(
+          new SessionNotResumableError(sessionId, 'no paused job found'),
+        );
+      }
+
+      for (const job of session.jobs) {
+        const status =
+          job.type === JobType.explore && job.startedAt
+            ? JobStatus.waiting
+            : JobStatus.queued;
+        await tx.job.update({
+          where: { id: job.id },
+          data: { status, finishedAt: null, errorMessage: null },
+        });
+      }
+      await tx.session.update({
+        where: { id: sessionId },
+        data: {
+          controlStatus: SessionControlStatus.active,
+          controlStatusChangedAt: new Date(),
+        },
+      });
+      return right(session);
     });
-
-    if (!session) {
-      return left(new SessionNotFoundError(sessionId));
-    }
-
-    if (session.controlStatus !== SessionControlStatus.paused) {
+    if (prepared.isLeft()) return left(prepared.value);
+    const session = prepared.value;
+    // All jobs are restored before any message is sent. Durable delivery retries broker failures.
+    const publications = await Promise.allSettled(
+      session.jobs.map((job) => this.publishPausedJob(session, job)),
+    );
+    const failed = publications.flatMap((result, index) =>
+      result.status === 'rejected' ? [session.jobs[index]!] : [],
+    );
+    if (failed.length > 0) {
+      await this.prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT id FROM sessions WHERE id=${sessionId}::uuid FOR UPDATE`;
+        await tx.job.updateMany({
+          where: { id: { in: failed.map((job) => job.id) } },
+          data: { status: JobStatus.paused },
+        });
+        await tx.session.update({
+          where: { id: sessionId },
+          data: {
+            controlStatus: SessionControlStatus.pausing,
+            controlStatusChangedAt: new Date(),
+          },
+        });
+      });
       return left(
         new SessionNotResumableError(
           sessionId,
-          `control status is ${session.controlStatus}`,
+          'Some jobs could not be resumed; pause is being restored',
         ),
       );
     }
-
-    const pausedJob = session.jobs[0];
-    if (!pausedJob) {
-      return left(
-        new SessionNotResumableError(sessionId, 'no paused job found'),
-      );
-    }
-
-    const resumeJobStatus =
-      pausedJob.type === JobType.explore && pausedJob.startedAt
-        ? JobStatus.running
-        : JobStatus.queued;
-
-    await this.prisma.session.update({
-      where: { id: sessionId },
-      data: {
-        controlStatus: SessionControlStatus.active,
-        controlStatusChangedAt: new Date(),
-      },
-    });
-
-    await this.prisma.job.update({
-      where: { id: pausedJob.id },
-      data: {
-        status: resumeJobStatus,
-        finishedAt: null,
-        errorMessage: null,
-      },
-    });
-
-    try {
-      await this.publishPausedJob(session, pausedJob);
-    } catch (error) {
-      const message =
-        error instanceof Error ? error.message : 'Failed to republish paused job';
-
-      await this.prisma.job.update({
-        where: { id: pausedJob.id },
-        data: {
-          status: JobStatus.enqueue_failed,
-          errorMessage: message,
-        },
-      });
-
-      return left(new SessionNotResumableError(sessionId, message));
-    }
-
     return right({
       controlStatus: SessionControlStatus.active,
-      jobId: pausedJob.id,
-      jobType: pausedJob.type,
+      jobId: session.jobs[0]!.id,
+      jobType: session.jobs[0]!.type,
     });
   }
 

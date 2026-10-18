@@ -1,3 +1,4 @@
+import { getJobRuntime } from '@metamorph/job-runtime';
 import {
   computeReplayBundleHash,
   evaluateMr,
@@ -29,6 +30,10 @@ export class ExecutePairJobService {
   ) {}
 
   async run(jobId: string): Promise<Either<DomainError, void>> {
+    return getJobRuntime().exclusive(jobId, () => this.runLocked(jobId));
+  }
+
+  private async runLocked(jobId: string): Promise<Either<DomainError, void>> {
     const job = await this.jobRepository.findById(jobId);
     if (!job) {
       return left(new ExecutePairJobNotFoundError(jobId));
@@ -40,6 +45,9 @@ export class ExecutePairJobService {
       return left(new ExecutePairJobPausedError(jobId));
     }
 
+    if (await this.runRepository.isCompleted(job.runId)) {
+      job.complete(); await this.jobRepository.save(job); return right(undefined);
+    }
     const startOrError = job.start();
     if (startOrError.isLeft()) {
       return left(startOrError.value);

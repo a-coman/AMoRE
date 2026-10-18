@@ -3,7 +3,7 @@ import type { SessionJobSummaryDto, SessionMrVersionSummaryDto } from '@metamorp
 export type PipelineStepId = 'discovery' | 'exploring' | 'review' | 'approved';
 export type PipelineStepState = 'pending' | 'active' | 'done' | 'failed' | 'warning';
 
-const ACTIVE_JOB_STATUSES = new Set(['queued', 'running']);
+const ACTIVE_JOB_STATUSES = new Set(['pending_enqueue', 'queued', 'running', 'waiting']);
 
 const POST_REVIEW_STATUSES = new Set([
   'approved',

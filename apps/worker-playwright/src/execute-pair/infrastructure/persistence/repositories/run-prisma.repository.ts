@@ -12,6 +12,11 @@ import type { MrEvaluationResult, ObservableDef } from '@metamorph/core';
 import { deriveFinalUrlFromObservation } from '@metamorph/core';
 
 export class RunPrismaRepository {
+  async isCompleted(runId: string): Promise<boolean> {
+    const run = await prisma.run.findUnique({ where: { id: runId }, select: { status: true } });
+    return run?.status === RunStatus.completed;
+  }
+
   async markRunning(runId: string): Promise<void> {
     await prisma.run.update({
       where: { id: runId },

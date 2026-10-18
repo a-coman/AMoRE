@@ -1,3 +1,4 @@
+import { getJobRuntime } from '@metamorph/job-runtime';
 import type { DomainError, Either } from '@metamorph/utils';
 import { left, right } from '@metamorph/utils';
 import { MrVersionStatus } from '../../../../../api/generated/prisma/enums.js';
@@ -38,7 +39,13 @@ export class ExploreJobService {
     private readonly autoPromoter: AutoPromoter,
   ) {}
 
+  async close(): Promise<void> { await this.graphRunner.close(); }
+
   async run(jobId: string): Promise<Either<DomainError, { mrVersionId?: string }>> {
+    return getJobRuntime().exclusive(jobId, () => this.runLocked(jobId));
+  }
+
+  private async runLocked(jobId: string): Promise<Either<DomainError, { mrVersionId?: string }>> {
     const job = await this.jobRepository.findById(jobId);
     if (!job) {
       return left(new JobNotFoundError(jobId));
@@ -47,6 +54,13 @@ export class ExploreJobService {
     if (await sessionControlChecker.isPauseRequested(job.sessionId)) {
       await pauseSessionJob(job.sessionId, jobId);
       return left(new JobPausedError(jobId));
+    }
+
+    if (job.status === JobStatus.running || job.status === JobStatus.waiting) {
+      const outcome = await this.graphRunner.recover({ exploreJobId: jobId,
+        sessionId: job.sessionId, sessionUrl: job.sessionUrl, pageSnapshotId: job.pageSnapshotId,
+        transformFamily: job.transformFamily });
+      return this.handleOutcome(jobId, job.sessionId, outcome);
     }
 
     const startOrError = job.start();
@@ -75,6 +89,10 @@ export class ExploreJobService {
     exploreJobId: string,
     resumeValue: ProbeResumeValue,
   ): Promise<Either<DomainError, { mrVersionId?: string }>> {
+    return getJobRuntime().exclusive(exploreJobId, () => this.resumeLocked(exploreJobId, resumeValue));
+  }
+
+  private async resumeLocked(exploreJobId: string, resumeValue: ProbeResumeValue): Promise<Either<DomainError, { mrVersionId?: string }>> {
     const job = await this.jobRepository.findById(exploreJobId);
     if (!job) {
       return left(new JobNotFoundError(exploreJobId));
@@ -104,6 +122,10 @@ export class ExploreJobService {
   async resumeFromUserPause(
     exploreJobId: string,
   ): Promise<Either<DomainError, { mrVersionId?: string }>> {
+    return getJobRuntime().exclusive(exploreJobId, () => this.resumeFromUserPauseLocked(exploreJobId));
+  }
+
+  private async resumeFromUserPauseLocked(exploreJobId: string): Promise<Either<DomainError, { mrVersionId?: string }>> {
     const job = await this.jobRepository.findById(exploreJobId);
     if (!job) {
       return left(new JobNotFoundError(exploreJobId));
@@ -139,6 +161,12 @@ export class ExploreJobService {
       { skip: boolean; mrVersionId?: string }
     >
   > {
+    if (job.status === JobStatus.waiting) {
+      job.reopen();
+      await this.jobRepository.save(job);
+      return right({ skip: false });
+    }
+
     if (job.status === JobStatus.running) {
       return right({ skip: false });
     }
@@ -196,6 +224,12 @@ export class ExploreJobService {
     }
 
     if (outcome.status === 'interrupted') {
+      const waitingJob = await this.jobRepository.findById(jobId);
+      if (waitingJob) { waitingJob.wait(); await this.jobRepository.save(waitingJob); }
+      if (await sessionControlChecker.isPauseRequested(sessionId)) {
+        await pauseSessionJob(sessionId, jobId);
+        return left(new JobPausedError(jobId));
+      }
       console.log(`Explore job ${jobId} interrupted — waiting for probe`);
       return right({ mrVersionId: outcome.mrVersionId });
     }

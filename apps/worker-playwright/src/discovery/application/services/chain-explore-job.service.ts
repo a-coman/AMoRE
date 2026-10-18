@@ -1,3 +1,4 @@
+import { stableJobId } from '@metamorph/job-runtime';
 import type { TransformFamily } from '@metamorph/core';
 import { JobType as PrismaJobType, JobStatus as PrismaJobStatus, SessionControlStatus } from '../../../../../api/generated/prisma/enums.js';
 import { prisma } from '../../../shared/infrastructure/prisma/prisma-client.js';
@@ -45,8 +46,10 @@ export class ChainExploreJobService {
     input: ChainExploreInput,
     transformFamily: TransformFamily,
   ): Promise<string | null> {
-    const job = await prisma.job.create({
-      data: {
+    const jobId = stableJobId(input.parentDiscoverJobId, transformFamily);
+    const job = await prisma.job.upsert({ where: { id: jobId }, update: {},
+      create: {
+        id: jobId,
         sessionId: input.sessionId,
         type: PrismaJobType.explore,
         status: PrismaJobStatus.pending_enqueue,
@@ -58,6 +61,7 @@ export class ChainExploreJobService {
       },
     });
 
+    if (job.status !== PrismaJobStatus.pending_enqueue && job.status !== PrismaJobStatus.enqueue_failed) return job.id;
     await prisma.job.update({
       where: { id: job.id },
       data: { status: PrismaJobStatus.queued },

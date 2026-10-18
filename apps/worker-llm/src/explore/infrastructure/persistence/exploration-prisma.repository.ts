@@ -17,6 +17,8 @@ export class ExplorationPrismaRepository {
     exploreJobId: string;
     transformFamily: string;
   }): Promise<{ mrVersionId: string }> {
+    const existing = await prisma.job.findUnique({ where: { id: input.exploreJobId }, select: { mrVersionId: true } });
+    if (existing?.mrVersionId) return { mrVersionId: existing.mrVersionId };
     return prisma.$transaction(async (tx: Prisma.TransactionClient) => {
       const mrDefinition = await tx.mrDefinition.create({
         data: {
@@ -263,4 +265,14 @@ export class ExplorationPrismaRepository {
 
     return row.mrVersion;
   }
+  async loadProbeResult(probeJobId: string) {
+    const job = await prisma.job.findUnique({ where: { id: probeJobId }, include: {
+      pageSnapshots: { orderBy: { createdAt: 'desc' }, take: 1, select: { id: true } },
+    } });
+    if (!job || !['done', 'failed'].includes(job.status)) return null;
+    return { probe_job_id: job.id, snapshot_id: job.pageSnapshots[0]?.id ?? null,
+      probe_status: job.status === 'done' ? 'ok' as const : 'failed' as const,
+      error: job.errorMessage ?? undefined };
+  }
+
 }

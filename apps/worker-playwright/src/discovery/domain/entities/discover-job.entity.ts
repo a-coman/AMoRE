@@ -64,7 +64,7 @@ export class DiscoverJob extends Entity<DiscoverJobProps> {
       );
     }
 
-    if (this.props.status !== JobStatus.queued) {
+    if (this.props.status !== JobStatus.queued && this.props.status !== JobStatus.running) {
       return left(
         new JobNotRunnableError(this.id.value, `status=${this.props.status}`),
       );

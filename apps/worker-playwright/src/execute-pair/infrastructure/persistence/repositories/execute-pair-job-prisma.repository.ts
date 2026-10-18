@@ -17,7 +17,7 @@ export class ExecutePairJobPrismaRepository extends ExecutePairJobRepositoryPort
       },
     });
 
-    if (!row) {
+    if (!row || row.type !== 'execute_pair') {
       return null;
     }
 

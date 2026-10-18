@@ -13,7 +13,7 @@ import {
   sortMrVersionsByFamily,
 } from '@/lib/mr-versions';
 
-const ACTIVE_STATUSES = new Set(['queued', 'running']);
+const ACTIVE_STATUSES = new Set(['pending_enqueue', 'queued', 'running', 'waiting']);
 
 const ACTIVE_MR_STATUSES = new Set(['exploring', 'executing']);
 

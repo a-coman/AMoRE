@@ -12,6 +12,7 @@ const ACTIVE_JOB_STATUSES: JobStatus[] = [
   JobStatus.pending_enqueue,
   JobStatus.queued,
   JobStatus.running,
+  JobStatus.waiting,
 ];
 
 function deriveSessionStatus(

@@ -106,7 +106,7 @@ export class ExecutePairJob extends Entity<ExecutePairJobProps> {
       );
     }
 
-    if (this.props.status !== JobStatus.queued) {
+    if (this.props.status !== JobStatus.queued && this.props.status !== JobStatus.running) {
       return left(
         new ExecutePairJobNotRunnableError(
           this.id.value,

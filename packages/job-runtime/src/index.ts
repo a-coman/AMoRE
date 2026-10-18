@@ -67,6 +67,8 @@ export class JobRuntime {
           WHERE id=$1 AND status='running' AND attempt>max_attempts`, [jobId]);
         await this.pool.query(`UPDATE runs SET status='failed',finished_at=NOW(),input_bundle='{"error":"Worker recovery attempts exhausted"}'::jsonb
           WHERE job_id=$1 AND status IN ('pending','running') AND EXISTS (SELECT 1 FROM jobs WHERE id=$1 AND status='failed')`, [jobId]);
+        await this.pool.query(`UPDATE mr_versions SET status='exploration_failed',exploration_failure_reason='Worker recovery attempts exhausted',updated_at=NOW()
+          WHERE id=(SELECT mr_version_id FROM jobs WHERE id=$1 AND type='explore' AND status='failed') AND status='exploring'`, [jobId]);
         return await work();
       }
       finally {
@@ -190,6 +192,7 @@ export class JobRuntime {
     );
     for (const row of picked.rows) {
       try {
+        await this.pool.query(`UPDATE jobs SET status='queued',updated_at=NOW() WHERE id=$1 AND status IN ('pending_enqueue','enqueue_failed')`, [row.body.job_id]);
         const channel = await this.getChannel();
         await new Promise<void>((resolve, reject) => {
           const deadline = setTimeout(() => reject(new Error('RabbitMQ confirmation timed out')), 10_000);
