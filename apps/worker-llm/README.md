@@ -1,6 +1,6 @@
 # @metamorph/worker-llm
 
-LLM worker for Metamorph. It consumes exploration jobs from the `q.llm` RabbitMQ queue and runs one LangGraph state machine per transformation family. It never touches a browser. Every action it proposes is sent to the Playwright worker as a probe.
+LLM worker for AMoRE. It consumes exploration jobs from the `q.llm` RabbitMQ queue and runs one LangGraph state machine per transformation family. It never touches a browser. Every action it proposes is sent to the Playwright worker as a probe.
 
 ## Exploration graph
 

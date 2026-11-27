@@ -1,6 +1,6 @@
 # @metamorph/api
 
-NestJS API for Metamorph. It owns the session lifecycle, publishes jobs to the workers through RabbitMQ, streams progress to the web app with server-sent events, and signs artifact URLs for screenshots and traces. The Prisma schema and migrations for the whole system live here in [`prisma/`](prisma/).
+NestJS API for AMoRE. It owns the session lifecycle, publishes jobs to the workers through RabbitMQ, streams progress to the web app with server-sent events, and signs artifact URLs for screenshots and traces. The Prisma schema and migrations for the whole system live here in [`prisma/`](prisma/).
 
 ## Running
 

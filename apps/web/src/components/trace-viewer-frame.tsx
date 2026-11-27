@@ -27,7 +27,7 @@ export function TraceViewerFrame({ artifactId }: { artifactId: string }) {
     return (
       <div className="flex h-full flex-col items-center justify-center gap-4 p-6 text-center">
         <div className="max-w-md space-y-2">
-          <p className="text-sm font-medium">Open Metamorph over HTTPS to view this trace</p>
+          <p className="text-sm font-medium">Open AMoRE over HTTPS to view this trace</p>
           <p className="text-sm text-muted-foreground">
             The viewer works over HTTPS or localhost. You can also download the trace to open it locally.
           </p>

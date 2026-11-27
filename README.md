@@ -1,12 +1,12 @@
-# Metamorph
+# AMoRE
 
-Metamorph is an agentic framework for end-to-end metamorphic testing of web applications. Given a URL, a vision-language model explores the rendered page and proposes metamorphic relations. Those relations are compiled into Playwright tests and evaluated through paired executions by a deterministic engine, with no further model calls.
+AMoRE (Agentic Metamorphic Relation Explorer) is an agentic framework for end-to-end metamorphic testing of web applications. Given a URL, a vision-language model explores the rendered page and proposes metamorphic relations. Those relations are compiled into Playwright tests and evaluated through paired executions by a deterministic engine, with no further model calls.
 
 ## Motivation
 
 End-to-end tests check a web application the way users experience it, but deciding whether an observed outcome is correct is hard when the page depends on dynamic data, session state, or external services. This is the oracle problem. Exact assertions break when a label or layout changes, and weak ones such as "the page loaded" miss real defects.
 
-Metamorphic testing avoids the need for an expected output by checking a relation between two related executions. A metamorphic relation (MR) defines a source execution, a transformation that yields a follow-up execution, and a property that must hold between their observations. On the web, however, writing an MR still means finding a navigable path, locating the controls, and choosing what to observe for each specific site. Metamorph automates that work for any URL supplied at test time.
+Metamorphic testing avoids the need for an expected output by checking a relation between two related executions. A metamorphic relation (MR) defines a source execution, a transformation that yields a follow-up execution, and a property that must hold between their observations. On the web, however, writing an MR still means finding a navigable path, locating the controls, and choosing what to observe for each specific site. AMoRE automates that work for any URL supplied at test time.
 
 Exploration covers four transformation families.
 
@@ -45,7 +45,7 @@ The design follows one principle. The LLM proposes and the rest of the system de
 
 ## Architecture
 
-Metamorph is a TypeScript monorepo with four applications and seven shared packages.
+AMoRE is a TypeScript monorepo with four applications and seven shared packages.
 
 | Module | Responsibility |
 | --- | --- |
@@ -74,7 +74,7 @@ Open [http://localhost:3000](http://localhost:3000), create a session with a pub
 
 ## Evaluation
 
-Metamorph was evaluated in auto mode on Amazon, Booking, Airbnb, MediaMarkt, and GitHub, with all four families and five sessions per site, for 100 exploration attempts.
+AMoRE was evaluated in auto mode on Amazon, Booking, Airbnb, MediaMarkt, and GitHub, with all four families and five sessions per site, for 100 exploration attempts.
 
 | RQ | Question | Answer |
 | --- | --- | --- |
@@ -108,7 +108,7 @@ Outputs are written to [`scripts/validation/out/`](scripts/validation/out/), whi
 
 ## License
 
-Metamorph is released under the [MIT License](LICENSE).
+AMoRE is released under the [MIT License](LICENSE).
 
 ## Acknowledgements
 

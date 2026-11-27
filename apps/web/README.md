@@ -1,6 +1,6 @@
 # @metamorph/web
 
-Next.js interface for Metamorph. Testers create sessions, follow exploration live, review and edit compiled relations, and triage runs with their screenshots and Playwright traces.
+Next.js interface for AMoRE. Testers create sessions, follow exploration live, review and edit compiled relations, and triage runs with their screenshots and Playwright traces.
 
 ## Running
 

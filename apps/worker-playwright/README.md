@@ -1,6 +1,6 @@
 # @metamorph/worker-playwright
 
-Browser worker for Metamorph. It consumes jobs from the `q.playwright` RabbitMQ queue and is the only part of the system that drives a browser.
+Browser worker for AMoRE. It consumes jobs from the `q.playwright` RabbitMQ queue and is the only part of the system that drives a browser.
 
 | Job | What it does |
 | --- | --- |

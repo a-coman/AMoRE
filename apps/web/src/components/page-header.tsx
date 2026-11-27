@@ -11,7 +11,7 @@ interface PageHeaderProps {
   crumbs?: Crumb[];
 }
 
-function MetamorphLogo() {
+function AmoreLogo() {
   return (
     <Link href="/" className="flex items-center gap-2.5 shrink-0 group cursor-pointer">
       <Image
@@ -22,8 +22,8 @@ function MetamorphLogo() {
         className="shrink-0 transition-transform group-hover:scale-105"
         priority
       />
-      <span className="font-semibold text-sm tracking-tight uppercase text-foreground group-hover:underline underline-offset-4 transition-colors">
-        Metamorph
+      <span className="font-semibold text-sm tracking-tight text-foreground group-hover:underline underline-offset-4 transition-colors">
+        AMoRE
       </span>
     </Link>
   );
@@ -34,7 +34,7 @@ export function PageHeader({ crumbs = [] }: PageHeaderProps) {
     <header className="border-b border-border/60 bg-card/80 backdrop-blur-md sticky top-0 z-50">
       <div className="max-w-4xl mx-auto px-6 h-14 flex items-center">
         <div className="flex items-center gap-1">
-          <MetamorphLogo />
+          <AmoreLogo />
           {crumbs.length > 0 && (
             <nav className="flex items-center" aria-label="Breadcrumb">
               {crumbs.map((crumb, i) => {

@@ -4,7 +4,7 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'Metamorph',
+  title: 'AMoRE',
   description: 'Metamorphic relation testing with AI exploration',
 };
 
