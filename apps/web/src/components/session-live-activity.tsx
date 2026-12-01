@@ -1,7 +1,5 @@
 'use client';
 
-import Image from 'next/image';
-
 import { Fragment, useState, useCallback, useRef, useEffect, useLayoutEffect, useMemo, type ReactNode } from 'react';
 import {
   Sparkles,
@@ -50,7 +48,6 @@ import {
   useSubscribeSessionEvents,
   useSessionEventsConnection,
 } from '@/hooks/session-events-context';
-import { api } from '@/lib/api';
 import type { SlotStepLike } from '@/lib/format-slot-step';
 import { FamilyActivitySummaryRow } from '@/components/family-activity-summary-row';
 import { SessionPipelineStepper } from '@/components/session-pipeline-stepper';
