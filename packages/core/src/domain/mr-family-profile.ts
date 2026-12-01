@@ -50,11 +50,10 @@ const FAMILY_PROFILES: Record<TransformFamily, FamilyProfile> = {
   },
   inverse: {
     transformFamily: 'inverse',
-    allowedCompares: ['equal', 'not_equal'],
+    allowedCompares: ['equal'],
     observationIntentHints: [
-      'header chrome unchanged after undo (equal)',
-      'transformation-specific fields differ from source after undo (not_equal)',
-      'search input or pathname encodes T vs T⁻¹ state',
+      'query, filters and result state restored to the pre-transformation baseline',
+      'observe the property affected by the transformation, not incidental header chrome',
     ],
   },
 };

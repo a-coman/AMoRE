@@ -119,6 +119,8 @@ export function renderGotoCode(url: string): string {
 const STABILIZE_AFTER_ACTIONS: ReadonlySet<SlotAction> = new Set([
   'goto',
   'click',
+  'fill',
+  'scroll',
   'press',
   'selectOption',
 ]);

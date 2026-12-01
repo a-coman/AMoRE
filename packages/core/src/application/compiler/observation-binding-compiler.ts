@@ -68,8 +68,8 @@ function resolveBindingTargets(
       );
       const resolved =
         target.kind === 'locator'
-          ? { resolved_locator: target.value }
-          : { resolved_selector: target.value };
+          ? { resolved_locator: target.value, resolved_selector: undefined }
+          : { resolved_selector: target.value, resolved_locator: undefined };
       return { ...binding, ...resolved };
     }
     case 'number_from_label': {
@@ -81,8 +81,8 @@ function resolveBindingTargets(
       );
       const resolved =
         target.kind === 'locator'
-          ? { resolved_locator: target.value }
-          : { resolved_selector: target.value };
+          ? { resolved_locator: target.value, resolved_selector: undefined }
+          : { resolved_selector: target.value, resolved_locator: undefined };
       return { ...binding, ...resolved };
     }
     case 'list_texts': {
@@ -116,8 +116,8 @@ function resolveBindingTargets(
           }
           const target = resolveInventoryItemTarget(item);
           return target.kind === 'locator'
-            ? { ...part, resolved_locator: target.value }
-            : { ...part, resolved_selector: target.value };
+            ? { ...part, resolved_locator: target.value, resolved_selector: undefined }
+            : { ...part, resolved_selector: target.value, resolved_locator: undefined };
         }),
       };
     }
@@ -210,10 +210,10 @@ export function renderObservableExtractor(
       return `    ${key}: await (async () => {
       const loc = ${target};
       try {
-        if ((await loc.count()) === 0) return '';
+        if ((await loc.count()) !== 1) throw new Error('Observation ${key}: expected one element');
         return (await loc.inputValue({ timeout: 2000 })).trim();
-      } catch {
-        return '';
+      } catch (error) {
+        throw new Error('Observation ${key} extraction failed', { cause: error });
       }
     })(),`;
     }
@@ -227,10 +227,10 @@ export function renderObservableExtractor(
       return `    ${key}: await (async () => {
       const loc = ${target};
       try {
-        if ((await loc.count()) === 0) return '';
+        if ((await loc.count()) !== 1) throw new Error('Observation ${key}: expected one element');
         return ((await loc.textContent({ timeout: 2000 })) ?? '').trim();
-      } catch {
-        return '';
+      } catch (error) {
+        throw new Error('Observation ${key} extraction failed', { cause: error });
       }
     })(),`;
     }
@@ -245,28 +245,28 @@ export function renderObservableExtractor(
       ${PARSE_LOCALIZED_NUMBERS_FN_SOURCE}
       const label = ${target};
       try {
-        if ((await label.count()) === 0) return null;
-      } catch {
-        return null;
+        if ((await label.count()) !== 1) throw new Error('Observation ${key}: expected one label');
+      } catch (error) {
+        throw new Error('Observation ${key} extraction failed', { cause: error });
       }
       let text = '';
       try {
         text = (await label.textContent({ timeout: 2000 })) ?? '';
-      } catch {
-        return null;
+      } catch (error) {
+        throw new Error('Observation ${key} extraction failed', { cause: error });
       }
       const numbers = parseLocalizedNumbers(text);
       const index = ${binding.number_index};
-      if (index < 0 || index >= numbers.length) return null;
-      return numbers[index] ?? null;
+      if (index < 0 || index >= numbers.length) throw new Error('Observation ${key}: number missing');
+      return numbers[index];
     })(),`;
     }
     case 'url_pathname':
       return `    ${key}: (() => {
       try {
         return new URL(page.url()).pathname;
-      } catch {
-        return '';
+      } catch (error) {
+        throw new Error('Observation ${key} extraction failed', { cause: error });
       }
     })(),`;
     case 'url_params':
@@ -282,8 +282,8 @@ export function renderObservableExtractor(
         const sorted = new URLSearchParams([...stable.entries()].sort(([a], [b]) => a.localeCompare(b)));
         const query = sorted.toString();
         return query ? \`\${u.pathname}?\${query}\` : u.pathname;
-      } catch {
-        return '';
+      } catch (error) {
+        throw new Error('Observation ${key} extraction failed', { cause: error });
       }
     })(),`;
     case 'list_texts': {
@@ -307,11 +307,12 @@ export function renderObservableExtractor(
         .map(
           (target, i) => `      try {
         const loc${i} = ${target};
-        if ((await loc${i}.count()) > 0) {
+        if ((await loc${i}.count()) !== 1) throw new Error('Observation ${key}: expected one list item');
+        {
           const t = ((await loc${i}.textContent({ timeout: 2000 })) ?? '').trim();
-          if (t) texts.push(t);
+          texts.push(t);
         }
-      } catch { /* skip */ }`,
+      } catch (error) { throw new Error('Observation ${key} extraction failed', { cause: error }); }`,
         )
         .join('\n')}
       return texts;
@@ -327,9 +328,11 @@ export function renderObservableExtractor(
       return `    ${key}: await (async () => {
       try {
         const loc = ${target};
-        return (await loc.count()) > 0 && (await loc.isVisible().catch(() => false));
-      } catch {
-        return false;
+        const count = await loc.count();
+        if (count > 1) throw new Error('Observation ${key}: ambiguous presence target');
+        return count === 1 && await loc.isVisible();
+      } catch (error) {
+        throw new Error('Observation ${key} extraction failed', { cause: error });
       }
     })(),`;
     }
@@ -349,18 +352,20 @@ export function renderObservableExtractor(
         if (part.extract === 'input_value') {
           return `      parts.push(${prefix} + await (async () => {
         const loc = ${target};
-        try { return (await loc.inputValue({ timeout: 2000 })).trim(); } catch { return ''; }
+        if ((await loc.count()) !== 1) throw new Error('Observation ${key}: expected one composite part');
+        return (await loc.inputValue({ timeout: 2000 })).trim();
       })());`;
         }
         return `      parts.push(${prefix} + await (async () => {
         const loc = ${target};
-        try { return ((await loc.textContent({ timeout: 2000 })) ?? '').trim(); } catch { return ''; }
+        if ((await loc.count()) !== 1) throw new Error('Observation ${key}: expected one composite part');
+        return ((await loc.textContent({ timeout: 2000 })) ?? '').trim();
       })());`;
       });
       return `    ${key}: await (async () => {
       const parts = [];
 ${partReads.join('\n')}
-      return parts.filter(Boolean).join(${JSON.stringify(binding.separator)});
+      return parts.join(${JSON.stringify(binding.separator)});
     })(),`;
     }
     default:

@@ -1,4 +1,12 @@
-import { Body, Controller, Get, Header, Param, Post } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Header,
+  Param,
+  Post,
+  ParseUUIDPipe,
+} from '@nestjs/common';
 import { ApproveMrVersionService } from '../../application/services/approve-mr-version.service.js';
 import { ExecuteMrVersionService } from '../../application/services/execute-mr-version.service.js';
 import { RejectMrVersionService } from '../../application/services/reject-mr-version.service.js';
@@ -19,39 +27,42 @@ export class MrVersionsController {
   ) {}
 
   @Get(':id')
-  getById(@Param('id') id: string) {
+  getById(@Param('id', new ParseUUIDPipe()) id: string) {
     return this.mrVersionService.getById(id);
   }
 
   @Get(':id/exploration')
-  getExploration(@Param('id') id: string) {
+  getExploration(@Param('id', new ParseUUIDPipe()) id: string) {
     return this.explorationService.getTimeline(id);
   }
 
   @Get(':id/playbook')
   @Header('Content-Type', 'text/plain; charset=utf-8')
-  async getPlaybook(@Param('id') id: string) {
+  async getPlaybook(@Param('id', new ParseUUIDPipe()) id: string) {
     const playbook = await this.mrVersionService.getPlaybook(id);
     return playbook.content;
   }
 
   @Post(':id/approve')
-  approve(@Param('id') id: string, @Body() body: ApproveMrVersionRequest) {
+  approve(
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body() body: ApproveMrVersionRequest,
+  ) {
     return this.approveMrVersionService.approve(id, body.playbookContent);
   }
 
   @Post(':id/reject')
-  reject(@Param('id') id: string) {
+  reject(@Param('id', new ParseUUIDPipe()) id: string) {
     return this.rejectMrVersionService.reject(id);
   }
 
   @Post(':id/execute')
-  execute(@Param('id') id: string) {
+  execute(@Param('id', new ParseUUIDPipe()) id: string) {
     return this.executeMrVersionService.execute(id);
   }
 
   @Get(':id/runs')
-  listRuns(@Param('id') id: string) {
+  listRuns(@Param('id', new ParseUUIDPipe()) id: string) {
     return this.runQuery.findByMrVersionId(id);
   }
 }

@@ -97,6 +97,8 @@ function toDomainJobStatus(status: PrismaJobStatus): JobStatus {
       return JobStatus.done;
     case PrismaJobStatus.failed:
       return JobStatus.failed;
+    case PrismaJobStatus.paused:
+      return JobStatus.paused;
     default:
       return JobStatus.queued;
   }
@@ -110,6 +112,8 @@ function toPrismaJobStatus(status: JobStatus): PrismaJobStatus {
       return PrismaJobStatus.done;
     case JobStatus.failed:
       return PrismaJobStatus.failed;
+    case JobStatus.paused:
+      return PrismaJobStatus.paused;
     default:
       return PrismaJobStatus.queued;
   }

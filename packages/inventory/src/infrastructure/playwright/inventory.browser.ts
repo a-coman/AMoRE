@@ -1020,7 +1020,7 @@ export function scanObservationPage(
     return parts.join(' ');
   };
 
-  const getObservationSemanticText = (el: Element): string => {
+  const computeObservationSemanticText = (el: Element): string => {
     const tagName = tagNameOf(el);
     const direct = getDirectText(el);
     if (hasMeaningfulText(direct)) return direct;
@@ -1047,6 +1047,15 @@ export function scanObservationPage(
     }
 
     return '';
+  };
+
+  const semanticTextCache = new WeakMap<Element, string>();
+  const getObservationSemanticText = (el: Element): string => {
+    const cached = semanticTextCache.get(el);
+    if (cached !== undefined) return cached;
+    const text = computeObservationSemanticText(el);
+    semanticTextCache.set(el, text);
+    return text;
   };
 
   const isObservationRelevant = (el: Element) => {
@@ -1167,22 +1176,18 @@ export function scanObservationPage(
       return false;
     }
   });
-  const relevantSet = new Set(relevant);
-
-  const deduped = relevant.filter((el) => {
-    try {
-      const semantic = getObservationSemanticText(el);
-      for (const descendant of el.querySelectorAll('*')) {
-        if (!relevantSet.has(descendant)) continue;
-        if (getObservationSemanticText(descendant) === semantic) {
-          return false;
-        }
-      }
-      return true;
-    } catch {
-      return false;
-    }
-  });
+  // DOM order guarantees that the next identical label is a descendant whenever
+  // any matching descendant exists. Avoid rescanning every candidate subtree.
+  const nextByText = new Map<string, Element>();
+  const redundant = new Set<Element>();
+  for (let index = relevant.length - 1; index >= 0; index--) {
+    const element = relevant[index]!;
+    const text = getObservationSemanticText(element);
+    const next = nextByText.get(text);
+    if (next && element.contains(next)) redundant.add(element);
+    nextByText.set(text, element);
+  }
+  const deduped = relevant.filter((element) => !redundant.has(element));
 
   const chosen = Number.isFinite(maxItems)
     ? deduped.slice(0, maxItems)

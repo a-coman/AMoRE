@@ -34,10 +34,13 @@ export function buildJobAttributionContext(
 
     const payload = job.payload as Record<string, unknown> | null;
     const payloadFamily =
-      typeof payload?.transform_family === 'string' ? payload.transform_family : null;
+      typeof payload?.transform_family === 'string'
+        ? payload.transform_family
+        : null;
     const mrVersionId = job.mrVersionId ?? null;
     const transformFamily =
-      payloadFamily ?? (mrVersionId ? mrFamilies.get(mrVersionId) ?? null : null);
+      payloadFamily ??
+      (mrVersionId ? (mrFamilies.get(mrVersionId) ?? null) : null);
 
     exploreJobs.set(job.id, { mrVersionId, transformFamily });
   }

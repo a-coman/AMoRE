@@ -28,7 +28,9 @@ export class GetArtifactUrlService {
       throw new NotFoundException(`Artifact ${artifactId} not found`);
     }
 
-    const { url, expiresAt } = await this.storage.getPresignedUrl(artifact.path);
+    const { url, expiresAt } = await this.storage.getPresignedUrl(
+      artifact.path,
+    );
 
     return {
       url,

@@ -36,6 +36,8 @@ export type CreateSessionInput = {
 };
 
 export class SessionAggregate extends AggregateRoot<SessionProps> {
+  private readonly dirtyJobIds = new Set<string>();
+
   private constructor(props: SessionProps, id?: UniqueEntityID) {
     super(props, id);
   }
@@ -49,19 +51,18 @@ export class SessionAggregate extends AggregateRoot<SessionProps> {
 
     const initialJob = Job.createDiscover();
     const now = new Date();
-    const session = new SessionAggregate(
-      {
-        url: input.url,
-        mode: input.mode ?? SessionMode.hitl,
-        generateCount: input.generateCount ?? 4,
-        weakOracle: input.weakOracle ?? false,
-        transformFamilies: normalizeTransformFamilies(input.transformFamilies),
-        jobs: [initialJob],
-        createdAt: now,
-        updatedAt: now,
-      },
-    );
+    const session = new SessionAggregate({
+      url: input.url,
+      mode: input.mode ?? SessionMode.hitl,
+      generateCount: input.generateCount ?? 1,
+      weakOracle: input.weakOracle ?? false,
+      transformFamilies: normalizeTransformFamilies(input.transformFamilies),
+      jobs: [initialJob],
+      createdAt: now,
+      updatedAt: now,
+    });
 
+    session.dirtyJobIds.add(initialJob.id.value);
     session.addDomainEvent(
       new SessionCreatedEvent(session.id.value, session.props.url),
     );
@@ -72,13 +73,17 @@ export class SessionAggregate extends AggregateRoot<SessionProps> {
     return right(session);
   }
 
-  static reconstitute(props: SessionProps, id: UniqueEntityID): SessionAggregate {
+  static reconstitute(
+    props: SessionProps,
+    id: UniqueEntityID,
+  ): SessionAggregate {
     return new SessionAggregate(props, id);
   }
 
   queueDiscover(): Job {
     const job = Job.createDiscover();
     this.props.jobs.push(job);
+    this.dirtyJobIds.add(job.id.value);
     this.props.updatedAt = new Date();
     this.addDomainEvent(
       new DiscoverJobQueuedEvent(job.id.value, this.id.value),
@@ -97,6 +102,7 @@ export class SessionAggregate extends AggregateRoot<SessionProps> {
       return result;
     }
 
+    this.dirtyJobIds.add(jobId);
     this.props.updatedAt = new Date();
     return right(undefined);
   }
@@ -115,6 +121,7 @@ export class SessionAggregate extends AggregateRoot<SessionProps> {
       return result;
     }
 
+    this.dirtyJobIds.add(jobId);
     this.props.updatedAt = new Date();
     return right(undefined);
   }
@@ -141,6 +148,14 @@ export class SessionAggregate extends AggregateRoot<SessionProps> {
 
   get transformFamilies(): string[] {
     return this.props.transformFamilies;
+  }
+
+  get jobsToPersist(): Job[] {
+    return this.props.jobs.filter((job) => this.dirtyJobIds.has(job.id.value));
+  }
+
+  markPersisted(): void {
+    this.dirtyJobIds.clear();
   }
 
   get jobs(): Job[] {

@@ -35,7 +35,6 @@ export class PlaywrightInventoryBuilderAdapter extends PageInventoryBuilderPort 
       gotoWaitUntil = GOTO_NAVIGATION_WAIT_UNTIL,
     } = options;
 
-    await page.route(/\.(woff2?|ttf|otf|eot)(\?.*)?$/i, (route) => route.abort());
 
     await page.goto(url, { waitUntil: gotoWaitUntil });
     if (shouldStabilizeAfterAction('goto')) {

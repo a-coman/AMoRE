@@ -4,7 +4,7 @@ import {
   IsInt,
   IsOptional,
   IsUrl,
-  Min,
+  Equals,
   IsArray,
   ArrayMinSize,
   IsString,
@@ -23,11 +23,14 @@ export class CreateSessionRequest {
 
   @IsOptional()
   @IsInt()
-  @Min(1)
+  @Equals(1, {
+    message: 'Only one MR per selected transform family is supported',
+  })
   generateCount?: number;
 
   @IsOptional()
   @IsBoolean()
+  @Equals(false, { message: 'Weak oracle evaluation is not supported' })
   weakOracle?: boolean;
 
   @IsOptional()

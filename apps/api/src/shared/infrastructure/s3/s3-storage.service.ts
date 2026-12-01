@@ -39,9 +39,7 @@ export class S3StorageService {
   }
 
   async ping(): Promise<void> {
-    await this.client.send(
-      new HeadBucketCommand({ Bucket: this.bucket }),
-    );
+    await this.client.send(new HeadBucketCommand({ Bucket: this.bucket }));
   }
 
   async putObject(

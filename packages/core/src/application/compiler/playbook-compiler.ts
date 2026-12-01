@@ -152,7 +152,7 @@ function renderScenarioSteps(
   });
 }
 
-function renderStepCode(
+export function renderStepCode(
   step: SlotStep,
   itemMap: Map<string, InventoryItem>,
 ): string {

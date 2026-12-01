@@ -46,6 +46,8 @@ export class ExecuteMrVersionService {
       return error;
     }
 
-    return new BadRequestException(`Failed to execute MR version ${mrVersionId}`);
+    return new BadRequestException(
+      `Failed to execute MR version ${mrVersionId}`,
+    );
   }
 }

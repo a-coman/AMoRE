@@ -1,5 +1,8 @@
 import { Injectable } from '@nestjs/common';
-import { JobStatus, SessionControlStatus } from '../../../../../generated/prisma/enums.js';
+import {
+  JobStatus,
+  SessionControlStatus,
+} from '../../../../../generated/prisma/enums.js';
 import { PrismaService } from '../../../../shared/infrastructure/prisma/prisma.service.js';
 import type {
   SessionDetailsDto,
@@ -12,6 +15,7 @@ const ACTIVE_JOB_STATUSES: JobStatus[] = [
   JobStatus.pending_enqueue,
   JobStatus.queued,
   JobStatus.running,
+  JobStatus.waiting,
 ];
 
 function deriveSessionStatus(
@@ -162,12 +166,10 @@ export class SessionPrismaQuery extends SessionQueryPort {
         jobs: {
           select: { type: true, status: true },
           orderBy: { createdAt: 'desc' },
-          take: 1,
         },
         mrVersions: {
           select: { status: true },
           orderBy: { createdAt: 'desc' },
-          take: 1,
         },
       },
     });
@@ -176,8 +178,12 @@ export class SessionPrismaQuery extends SessionQueryPort {
     const page = hasMore ? sessions.slice(0, limit) : sessions;
 
     const items: SessionListItemDto[] = page.map((session) => {
-      const latestJob = session.jobs[0];
-      const latestMr = session.mrVersions[0];
+      const latestJob =
+        session.jobs.find((job) => ACTIVE_JOB_STATUSES.includes(job.status)) ??
+        session.jobs[0];
+      const latestMr =
+        session.mrVersions.find((mr) => mr.status === 'exploring') ??
+        session.mrVersions[0];
       const mrVersionStatus = latestMr?.status;
       const status = deriveSessionStatus(
         session.controlStatus,
@@ -200,7 +206,7 @@ export class SessionPrismaQuery extends SessionQueryPort {
     return {
       items,
       ...(hasMore && page.length > 0
-        ? { nextCursor: page[page.length - 1]!.id }
+        ? { nextCursor: page[page.length - 1].id }
         : {}),
     };
   }

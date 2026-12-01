@@ -11,8 +11,8 @@ import {
 } from './explore-graph-outcome.js';
 
 export class ExploreGraphRunner {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  private compiled: any = null;
+  private compiled: ReturnType<ReturnType<typeof buildExploreGraph>['compile']> | null = null;
+  private pool: pg.Pool | null = null;
   private checkpointer: PostgresSaver | null = null;
   private setupPromise: Promise<void> | null = null;
 
@@ -24,8 +24,8 @@ export class ExploreGraphRunner {
       throw new Error('DATABASE_URL is required for LangGraph checkpointer');
     }
 
-    const pool = new pg.Pool({ connectionString: databaseUrl });
-    this.checkpointer = new PostgresSaver(pool);
+    this.pool = new pg.Pool({ connectionString: databaseUrl });
+    this.checkpointer = new PostgresSaver(this.pool);
     await this.checkpointer.setup();
 
     const graph = buildExploreGraph(this.deps);
@@ -54,6 +54,15 @@ export class ExploreGraphRunner {
 
     await this.setupPromise;
     return this.compiled!;
+  }
+
+  async close(): Promise<void> { await this.pool?.end(); }
+
+  async recover(input: Parameters<ExploreGraphRunner['start']>[0]) {
+    const graph = await this.ensureCompiled();
+    const state = await graph.getState(this.threadConfig(input.exploreJobId));
+    if (!state.values?.initialSnapshotId) return this.start(input);
+    return this.resumeFromUserPause(input.exploreJobId);
   }
 
   private threadConfig(exploreJobId: string) {
@@ -101,6 +110,9 @@ export class ExploreGraphRunner {
     const graph = await this.ensureCompiled();
     const config = this.threadConfig(exploreJobId);
 
+    const state = await graph.getState(config);
+    const pendingId = state.values?.pendingPrefixSyncJobId ?? state.values?.pendingProbeJobId;
+    if (pendingId !== resumeValue.probe_job_id) return this.interpretResult(state.values ?? {}, config);
     const result = (await graph.invoke(
       new Command({ resume: resumeValue }),
       config,
@@ -115,8 +127,27 @@ export class ExploreGraphRunner {
     const graph = await this.ensureCompiled();
     const config = this.threadConfig(exploreJobId);
 
-    const result = (await graph.invoke(null, config)) as Record<string, unknown>;
-    return this.interpretResult(result, config, exploreJobId);
+    const state = await graph.getState(config);
+    const interruptions = state.tasks.flatMap((task) => task.interrupts ?? []);
+    const userPause = interruptions.some((item) => (item.value as { reason?: string })?.reason === 'user_pause');
+    const pendingId = state.values?.pendingPrefixSyncJobId ?? state.values?.pendingProbeJobId;
+    if (!userPause && pendingId && interruptions.length > 0) {
+      const result = await this.deps.explorationRepo.loadProbeResult(pendingId);
+      if (result) return this.resume(exploreJobId, result);
+      return this.interpretResult(state.values ?? {}, config);
+    }
+    const result = (await graph.invoke(userPause ? new Command({ resume: true }) : null, config)) as Record<string, unknown>;
+    const outcome = await this.interpretResult(result, config, exploreJobId);
+    // A recovered dispatch may have completed its probe before the graph checkpoint was saved.
+    if (outcome.status === 'interrupted') {
+      const next = await graph.getState(config);
+      const nextId = next.values?.pendingPrefixSyncJobId ?? next.values?.pendingProbeJobId;
+      if (nextId) {
+        const saved = await this.deps.explorationRepo.loadProbeResult(nextId);
+        if (saved) return this.resume(exploreJobId, saved);
+      }
+    }
+    return outcome;
   }
 
   private async interpretResult(

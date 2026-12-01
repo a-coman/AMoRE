@@ -1,162 +1,113 @@
 import { spawn, type ChildProcess } from 'node:child_process';
-import {
-  DEFAULT_BROWSER_LOCALE,
-  DEFAULT_CAPTURE_VIEWPORT,
-} from '@metamorph/inventory';
-import { mkdir, readFile, readdir, stat, writeFile } from 'node:fs/promises';
+import { buildBrowserContextOptions } from '@metamorph/inventory';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { sessionControlChecker } from '../../../shared/infrastructure/session-control/session-control.js';
 
+export type PlaybookTrace = { role: 'source' | 'follow_up'; body: Buffer };
 export type PlaybookRunResult = {
   sourceObservation: Record<string, unknown>;
   followUpObservation: Record<string, unknown>;
-  traceZipPath: string | null;
+  traces: PlaybookTrace[];
 };
+export class PlaybookExecutionError extends Error {
+  constructor(message: string, readonly traces: PlaybookTrace[], cause: unknown) {
+    super(message, { cause });
+  }
+}
+
+export function renderRunnerConfig(runDir: string, reporterPath: string): string {
+  return `const path = require('path');
+module.exports = {
+  testDir: __dirname,
+  outputDir: path.join(__dirname, 'results'),
+  timeout: 120000, workers: 1, fullyParallel: false, retries: 0,
+  reporter: [[${JSON.stringify(reporterPath)}, { outputDir: ${JSON.stringify(runDir)} }]],
+  use: { ...${JSON.stringify(buildBrowserContextOptions())},
+    launchOptions: { args: ['--disable-dev-shm-usage'] },
+    trace: 'on', headless: ${process.env.PLAYWRIGHT_HEADLESS !== 'false'},
+    actionTimeout: 60000, navigationTimeout: 60000,
+  },
+};`;
+}
 
 export class PlaybookRunnerAdapter {
-  private readonly workerRoot: string;
-  private readonly reporterPath: string;
+  private readonly workerRoot = join(dirname(fileURLToPath(import.meta.url)), '../../../..');
+  private readonly reporterPath = join(dirname(fileURLToPath(import.meta.url)), 'observation-reporter.cjs');
+  constructor(private readonly execute?: (configPath: string, sessionId?: string) => Promise<void>,
+    private readonly pauseRequested = async (sessionId: string) => {
+      const { sessionControlChecker } = await import('../../../shared/infrastructure/session-control/session-control.js');
+      return sessionControlChecker.isPauseRequested(sessionId);
+    }) {}
 
-  constructor() {
-    const here = dirname(fileURLToPath(import.meta.url));
-    this.workerRoot = join(here, '../../../..');
-    this.reporterPath = join(here, 'observation-reporter.cjs');
-  }
-
-  async run(
-    playbookContent: string,
-    runId: string,
-    sessionId?: string,
-  ): Promise<PlaybookRunResult> {
+  async run(playbookContent: string, runId: string, sessionId?: string): Promise<PlaybookRunResult> {
     const runDir = join(this.workerRoot, '.runs', runId);
     await mkdir(runDir, { recursive: true });
+    try {
+      await writeFile(join(runDir, 'playbook.spec.ts'), playbookContent);
+      const configPath = join(runDir, 'playwright.config.cjs');
+      await writeFile(configPath, renderRunnerConfig(runDir, this.reporterPath));
+      await (this.execute ? this.execute(configPath, sessionId) : this.execPlaywright(configPath, sessionId));
+      return {
+        sourceObservation: JSON.parse(await readFile(join(runDir, 'source.observation.json'), 'utf8')),
+        followUpObservation: JSON.parse(await readFile(join(runDir, 'follow_up.observation.json'), 'utf8')),
+        traces: await this.readTraces(runDir),
+      };
+    } catch (error) {
+      throw new PlaybookExecutionError(error instanceof Error ? error.message : String(error),
+        await this.readTraces(runDir), error);
+    } finally { await rm(runDir, { recursive: true, force: true }); }
+  }
 
-    await writeFile(join(runDir, 'playbook.spec.ts'), playbookContent);
-
-    const configContent = `const path = require('path');
-
-module.exports = {
-  testDir: path.join(__dirname),
-  timeout: 120000,
-  workers: 1,
-  fullyParallel: false,
-  retries: 0,
-  reporter: [[${JSON.stringify(this.reporterPath)}, { outputDir: ${JSON.stringify(runDir)} }]],
-  use: {
-    trace: 'on',
-    headless: ${process.env.PLAYWRIGHT_HEADLESS !== 'false'},
-    viewport: ${JSON.stringify(DEFAULT_CAPTURE_VIEWPORT)},
-    locale: ${JSON.stringify(DEFAULT_BROWSER_LOCALE)},
-    actionTimeout: 60000,
-    navigationTimeout: 60000,
-    extraHTTPHeaders: {
-      'Accept-Language': ${JSON.stringify(`${DEFAULT_BROWSER_LOCALE},en;q=0.9`)},
-    },
-  },
-};
-`;
-
-    const configPath = join(runDir, 'playwright.config.cjs');
-    await writeFile(configPath, configContent);
-    await this.execPlaywright(configPath, sessionId);
-
-    const sourceObservation = JSON.parse(
-      await readFile(join(runDir, 'source.observation.json'), 'utf-8'),
-    ) as Record<string, unknown>;
-
-    const followUpObservation = JSON.parse(
-      await readFile(join(runDir, 'follow_up.observation.json'), 'utf-8'),
-    ) as Record<string, unknown>;
-
-    const traceZipPath = await this.findTraceZip(runDir);
-
-    return { sourceObservation, followUpObservation, traceZipPath };
+  private async readTraces(runDir: string): Promise<PlaybookTrace[]> {
+    try {
+      const manifest = JSON.parse(await readFile(join(runDir, 'traces.json'), 'utf8')) as { role: PlaybookTrace['role']; path: string }[];
+      const traces = await Promise.allSettled(manifest.map(async (trace) => ({ role: trace.role, body: await readFile(trace.path) })));
+      return traces.flatMap(trace => trace.status === 'fulfilled' ? [trace.value] : []);
+    } catch { return []; }
   }
 
   private execPlaywright(configPath: string, sessionId?: string): Promise<void> {
     return new Promise((resolve, reject) => {
-      const child = spawn(
-        'pnpm',
-        ['exec', 'playwright', 'test', '--config', configPath],
-        { cwd: this.workerRoot, stdio: 'inherit', env: process.env },
-      );
-
-      let pauseWatcher: ReturnType<typeof setInterval> | null = null;
-      let abortedForPause = false;
-
-      if (sessionId) {
-        pauseWatcher = setInterval(() => {
-          void sessionControlChecker.isPauseRequested(sessionId).then((paused) => {
-            if (paused && !abortedForPause) {
-              abortedForPause = true;
-              this.terminateChild(child);
-            }
-          });
-        }, 1000);
-      }
-
-      child.on('close', (code) => {
-        if (pauseWatcher) {
-          clearInterval(pauseWatcher);
-        }
-
-        if (abortedForPause) {
-          reject(new Error('Playbook paused by user'));
-          return;
-        }
-
-        if (code === 0) {
-          resolve();
-          return;
-        }
-
-        reject(new Error(`Playwright tests failed with exit code ${code}`));
+      const allowed = new Set(['PATH', 'HOME', 'LANG', 'LC_ALL', 'TMPDIR', 'TMP', 'TEMP', 'CI', 'PNPM_HOME', 'PLAYWRIGHT_BROWSERS_PATH', 'NODE_EXTRA_CA_CERTS']);
+      const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => allowed.has(key)));
+      const child = spawn('pnpm', ['exec', 'playwright', 'test', '--config', configPath], {
+        cwd: this.workerRoot, stdio: 'inherit', detached: process.platform !== 'win32', env,
       });
-
-      child.on('error', (error) => {
-        if (pauseWatcher) {
-          clearInterval(pauseWatcher);
-        }
-        reject(error);
-      });
+      let watcher: ReturnType<typeof setTimeout> | undefined;
+      let escalation: ReturnType<typeof setTimeout> | undefined;
+      let stopped = false;
+      let failure: Error | undefined;
+      const abort = (error: Error) => {
+        if (stopped || failure) return;
+        failure = error; this.terminate(child, 'SIGTERM');
+        escalation = setTimeout(() => this.terminate(child, 'SIGKILL'), 3000);
+      };
+      const deadline = setTimeout(() => abort(new Error('Playbook execution timed out')), 300_000);
+      const poll = async () => {
+        if (stopped) return;
+        try {
+          if (sessionId && await this.pauseRequested(sessionId)) abort(new Error('Playbook paused by user'));
+        } catch (error) { abort(new Error('Session control unavailable', { cause: error })); }
+        if (!stopped && !failure) watcher = setTimeout(() => { void poll(); }, 1000);
+      };
+      if (sessionId) watcher = setTimeout(() => { void poll(); }, 1000);
+      const finish = (error?: Error) => {
+        stopped = true; clearTimeout(watcher); clearTimeout(deadline); clearTimeout(escalation);
+        if (failure) this.terminate(child, 'SIGKILL');
+        if (error || failure) reject(failure ?? error); else resolve();
+      };
+      child.once('close', code => finish(code === 0 ? undefined : new Error(`Playwright tests failed with exit code ${code}`)));
+      child.once('error', error => finish(error));
     });
   }
 
-  private terminateChild(child: ChildProcess): void {
-    if (child.pid) {
-      process.kill(child.pid, 'SIGTERM');
+  private terminate(child: ChildProcess, signal: NodeJS.Signals): void {
+    if (!child.pid) return;
+    try {
+      if (process.platform === 'win32') child.kill(signal); else process.kill(-child.pid, signal);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ESRCH') console.error('Playbook termination failed:', error);
     }
-  }
-
-  private async findTraceZip(dir: string): Promise<string | null> {
-    const entries = await this.walk(dir);
-
-    for (const entry of entries) {
-      if (entry.endsWith('trace.zip')) {
-        return entry;
-      }
-    }
-
-    return null;
-  }
-
-  private async walk(dir: string): Promise<string[]> {
-    const results: string[] = [];
-    const entries = await readdir(dir);
-
-    for (const entry of entries) {
-      const fullPath = join(dir, entry);
-      const entryStat = await stat(fullPath);
-
-      if (entryStat.isDirectory()) {
-        results.push(...(await this.walk(fullPath)));
-        continue;
-      }
-
-      results.push(fullPath);
-    }
-
-    return results;
   }
 }

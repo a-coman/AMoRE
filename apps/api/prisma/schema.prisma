@@ -29,6 +29,7 @@ enum JobStatus {
   done
   failed
   enqueue_failed
+  waiting
   paused
 }
 
@@ -380,4 +381,24 @@ model WorkerConfig {
   updatedAt             DateTime @updatedAt @map("updated_at")
 
   @@map("worker_config")
+}
+
+// Confirmed durable delivery; claimed rows can be retried after a worker crash.
+model JobMessageOutbox {
+  id String @id @db.Uuid
+  deduplicationKey String @unique @map("deduplication_key")
+  routingKey String @map("routing_key")
+  sourceJobId String @db.Uuid @map("source_job_id")
+  generation String
+  body Json
+  createdAt DateTime @default(now()) @map("created_at")
+  publishedAt DateTime? @map("published_at")
+  attempts Int @default(0)
+  lastError String? @map("last_error")
+  nextAttemptAt DateTime @default(now()) @map("next_attempt_at")
+  claimToken String? @map("claim_token") @db.Uuid
+  claimExpiresAt DateTime? @map("claim_expires_at")
+  @@index([publishedAt, nextAttemptAt])
+  @@index([sourceJobId, generation])
+  @@map("job_message_outbox")
 }

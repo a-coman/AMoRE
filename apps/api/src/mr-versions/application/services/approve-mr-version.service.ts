@@ -42,6 +42,8 @@ export class ApproveMrVersionService {
       return error;
     }
 
-    return new BadRequestException(`Failed to approve MR version ${mrVersionId}`);
+    return new BadRequestException(
+      `Failed to approve MR version ${mrVersionId}`,
+    );
   }
 }

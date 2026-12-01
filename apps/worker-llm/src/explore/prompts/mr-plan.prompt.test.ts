@@ -21,11 +21,13 @@ describe('buildMrPlanSystemPrompt family profile', () => {
     }
   });
 
-  it('lists equal and not_equal for inverse', () => {
+  it('requires equality with the baseline for inverse', () => {
     const prompt = buildMrPlanSystemPrompt('inverse');
 
     assert.match(prompt, /equal:/);
-    assert.match(prompt, /not_equal:/);
+    assert.doesNotMatch(prompt, /not_equal:/);
+    assert.match(prompt, /without applying T/);
+    assert.match(prompt, /applies T and then its inverse/);
     assert.doesNotMatch(prompt, /cardinality_lte:/);
     assert.doesNotMatch(prompt, /set_equal:/);
     assert.doesNotMatch(prompt, /idempotence:/);

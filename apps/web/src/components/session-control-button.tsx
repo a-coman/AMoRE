@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useTransition, useEffect } from 'react';
+import { useState, useTransition } from 'react';
 import { Loader2, Pause, Play } from 'lucide-react';
 import { toast } from 'sonner';
 import { api } from '@/lib/api';
@@ -20,19 +20,14 @@ export function SessionControlButton({
   onControlStatusChange,
 }: SessionControlButtonProps) {
   const [isPending, startTransition] = useTransition();
-  const [localStatus, setLocalStatus] = useState(controlStatus);
-
-  useEffect(() => {
-    setLocalStatus(controlStatus);
-  }, [controlStatus]);
-
-  const status = localStatus;
+  const [override, setOverride] = useState<{ basedOn: string; value: string } | null>(null);
+  const status = override?.basedOn === controlStatus ? override.value : controlStatus;
 
   const handlePause = () => {
     startTransition(async () => {
       try {
         const result = await api.pauseSession(sessionId);
-        setLocalStatus(result.controlStatus);
+        setOverride({ basedOn: controlStatus, value: result.controlStatus });
         onControlStatusChange?.(result.controlStatus);
         toast.success('Session pausing…');
       } catch (error) {
@@ -45,7 +40,7 @@ export function SessionControlButton({
     startTransition(async () => {
       try {
         const result = await api.resumeSession(sessionId);
-        setLocalStatus(result.controlStatus);
+        setOverride({ basedOn: controlStatus, value: result.controlStatus });
         onControlStatusChange?.(result.controlStatus);
         toast.success('Session resumed');
       } catch (error) {

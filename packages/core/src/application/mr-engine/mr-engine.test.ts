@@ -159,28 +159,28 @@ describe('evaluateMr', () => {
     assert.equal(result.details.titles?.ok, true);
   });
 
-  it('passes inverse MR when transformation fields differ and chrome matches', () => {
+  it('fails inverse MR when undo does not restore the baseline', () => {
     const inverseObservables: ObservableDef[] = [
       {
         key: 'search_box_value',
         valueType: 'string',
-        compare: 'not_equal',
+        compare: 'equal',
         binding: {
           kind: 'input_value',
           inventory_snapshot_id: '00000000-0000-4000-8000-000000000001',
           element_id: 'E1',
         },
-        rationale: 'search encodes T vs T-1',
+        rationale: 'undo restores the original query',
       },
       {
         key: 'url_pathname',
         valueType: 'string',
-        compare: 'not_equal',
+        compare: 'equal',
         binding: {
           kind: 'url_pathname',
           inventory_snapshot_id: '00000000-0000-4000-8000-000000000001',
         },
-        rationale: 'pathname encodes T vs T-1',
+        rationale: 'undo restores the original route',
       },
       {
         key: 'header_amazon_haul',
@@ -209,12 +209,12 @@ describe('evaluateMr', () => {
       },
     );
 
-    assert.equal(result.verdict, 'pass');
+    assert.equal(result.verdict, 'fail');
   });
 
-  it('allows not_equal for inverse family profile', () => {
-    assert.deepEqual(getFamilyProfile('inverse').allowedCompares, ['equal', 'not_equal']);
-    assert.ok(isCompareAllowedForFamily('inverse', 'not_equal'));
+  it('requires equality for inverse family profile', () => {
+    assert.deepEqual(getFamilyProfile('inverse').allowedCompares, ['equal']);
+    assert.equal(isCompareAllowedForFamily('inverse', 'not_equal'), false);
     assert.equal(isCompareAllowedForFamily('inverse', 'cardinality_lte'), false);
   });
 });

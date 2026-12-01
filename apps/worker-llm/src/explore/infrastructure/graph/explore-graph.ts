@@ -156,6 +156,7 @@ async function runTrackedLlmCall<T>(
       responseJson: meta.enrichFailureResponse?.(message),
       ...(promptAudit
         ? {
+            usage: promptAudit.usage,
             systemPrompt: promptAudit.systemPrompt,
             userPrompt: promptAudit.userPrompt,
             userPromptImages: promptAudit.userPromptImages,
@@ -295,7 +296,6 @@ function withBatchFinalized(
 }
 
 export function buildExploreGraph(deps: ExploreGraphDeps) {
-  let checkpointSequence = 0;
 
   async function checkUserPause(sessionId: string): Promise<void> {
     if (await deps.sessionControl.isPauseRequested(sessionId)) {
@@ -807,7 +807,6 @@ export function buildExploreGraph(deps: ExploreGraphDeps) {
 
     const llmCallId = verifyResult.llmCallId;
 
-    checkpointSequence += 1;
     await deps.explorationRepo.saveCheckpoint({
       mrVersionId: state.mrVersionId,
       llmCallId,
@@ -1242,7 +1241,8 @@ export function buildExploreGraph(deps: ExploreGraphDeps) {
           error: message,
           ...(promptAudit
             ? {
-                systemPrompt: promptAudit.systemPrompt,
+                usage: promptAudit.usage,
+            systemPrompt: promptAudit.systemPrompt,
                 userPrompt: promptAudit.userPrompt,
                 userPromptImages: promptAudit.userPromptImages,
               }
@@ -1265,6 +1265,7 @@ export function buildExploreGraph(deps: ExploreGraphDeps) {
             observables: result.output.observables,
             error: validationError,
           },
+          usage: result.audit.usage,
           systemPrompt: result.audit.systemPrompt,
           userPrompt: result.audit.userPrompt,
           userPromptImages: result.audit.userPromptImages,
@@ -1290,6 +1291,7 @@ export function buildExploreGraph(deps: ExploreGraphDeps) {
             observables: result.output.observables,
             error: message,
           },
+          usage: result.audit.usage,
           systemPrompt: result.audit.systemPrompt,
           userPrompt: result.audit.userPrompt,
           userPromptImages: result.audit.userPromptImages,
@@ -1336,7 +1338,8 @@ export function buildExploreGraph(deps: ExploreGraphDeps) {
                   observables: result.output.observables,
                   error: message,
                 },
-                systemPrompt: result.audit.systemPrompt,
+                usage: result.audit.usage,
+          systemPrompt: result.audit.systemPrompt,
                 userPrompt: result.audit.userPrompt,
                 userPromptImages: result.audit.userPromptImages,
               }
@@ -1357,6 +1360,10 @@ export function buildExploreGraph(deps: ExploreGraphDeps) {
   ): string | null {
     if (observables.length === 0) {
       return 'observe_spec returned no observables';
+    }
+
+    if (transformFamily === 'subset' && !observables.some((item) => item.compare === 'cardinality_lte')) {
+      return 'Subset requires a numeric result-count observable with compare cardinality_lte';
     }
 
     const keys = new Set<string>();

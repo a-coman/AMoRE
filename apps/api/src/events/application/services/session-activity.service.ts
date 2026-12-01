@@ -84,10 +84,15 @@ export class SessionActivityService {
     const mrFamilies = new Map(
       session.mrVersions.map((mr) => [mr.id, mr.mrDefinition.transformFamily]),
     );
-    const attributionContext = buildJobAttributionContext(session.jobs, mrFamilies);
+    const attributionContext = buildJobAttributionContext(
+      session.jobs,
+      mrFamilies,
+    );
 
     const probeJobIds = new Set(
-      session.jobs.filter((job) => job.type === JobType.probe).map((job) => job.id),
+      session.jobs
+        .filter((job) => job.type === JobType.probe)
+        .map((job) => job.id),
     );
     const snapshotByJobId = new Map(
       session.pageSnapshots

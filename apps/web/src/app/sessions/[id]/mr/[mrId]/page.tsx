@@ -1,3 +1,4 @@
+import { ApiError } from '@metamorph/api-client';
 import { notFound } from 'next/navigation';
 import { Suspense } from 'react';
 import type { RunSummaryDto } from '@metamorph/api-client';
@@ -99,8 +100,9 @@ export default async function MrVersionPage({ params, searchParams }: Props) {
       api.getMrVersion(mrId),
       api.getSession(sessionId),
     ]);
-  } catch {
-    notFound();
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) notFound();
+    throw error;
   }
 
   const sessionControlPaused =

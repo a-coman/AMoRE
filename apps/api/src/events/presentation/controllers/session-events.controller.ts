@@ -1,4 +1,4 @@
-import { Controller, Get, Param, Sse } from '@nestjs/common';
+import { Controller, Get, Param, Sse, ParseUUIDPipe } from '@nestjs/common';
 import type { MessageEvent } from '@nestjs/common';
 import type { Observable } from 'rxjs';
 import { SessionActivityService } from '../../application/services/session-activity.service.js';
@@ -12,12 +12,14 @@ export class SessionEventsController {
   ) {}
 
   @Get(':id/activity')
-  getActivity(@Param('id') id: string) {
+  getActivity(@Param('id', new ParseUUIDPipe()) id: string) {
     return this.sessionActivityService.getActivitySnapshot(id);
   }
 
   @Sse(':id/events')
-  stream(@Param('id') id: string): Observable<MessageEvent> {
+  stream(
+    @Param('id', new ParseUUIDPipe()) id: string,
+  ): Observable<MessageEvent> {
     return this.sessionEventsService.stream(id);
   }
 }

@@ -1,5 +1,7 @@
 'use client';
 
+import Image from 'next/image';
+
 import { useState, useEffect } from 'react';
 import {
   ChevronDown,
@@ -74,7 +76,10 @@ export function CheckpointScreenshot({ snapshotId }: { snapshotId: string }) {
   if (!url) return <Skeleton className="w-full aspect-video rounded-md" />;
 
   return (
-    <img
+    <Image
+      unoptimized
+      width={1280}
+      height={720}
       src={url}
       alt="Page screenshot"
       className="w-full aspect-video object-cover object-top rounded-md border border-border"

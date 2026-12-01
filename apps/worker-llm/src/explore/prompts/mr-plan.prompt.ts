@@ -20,10 +20,10 @@ const TRANSFORM_FAMILY_SEMANTICS = {
     'source_phase_goal: from a fresh context, apply action A then action B to reach state P. ' +
     'follow_up_phase_goal: from another fresh context, apply action B then action A.',
   inverse:
-    'Apply a transformation T to reach state P (source). In follow_up, reach P and apply the inverse T-1 (undo, clear filter, back). ' +
-    'The final state should match source. ' +
-    'source_phase_goal: from a fresh context, apply T to reach P. ' +
-    'follow_up_phase_goal: from another fresh context, rebuild the path to P, then undo T with T-1.',
+    'Source records a baseline state S before transformation T. Follow_up rebuilds S, applies T and then its inverse T-1. ' +
+    'The final observable state must equal S, not merely differ from T(S). ' +
+    'source_phase_goal: from a fresh context, reach S without applying T. ' +
+    'follow_up_phase_goal: from another fresh context, rebuild S, apply T, then undo T with T-1.',
 } satisfies Record<TransformFamily, string>;
 
 const MR_PLAN_EXAMPLES: Record<TransformFamily, object> = {
@@ -110,9 +110,9 @@ const MR_PLAN_EXAMPLES: Record<TransformFamily, object> = {
     },
     exploration: {
       source_phase_goal:
-        'From homepage, search for a query and apply one filter.',
+        'From homepage, search for a query and reach unfiltered results as the baseline S.',
       follow_up_phase_goal:
-        'From homepage, rebuild the same search query to the same results grid, then apply the same filter again, then remove it.',
+        'From homepage, rebuild the same unfiltered results S, apply one filter T, then remove that filter to restore S.',
     },
     observation_intents: ['query and URL restored after undo'],
   },
@@ -173,6 +173,9 @@ export function buildMrPlanSystemPrompt(transformFamily: TransformFamily): strin
     '- observation_intents lists semantic hints for what should be measured (no element_ids).',
     '- MR relation and exploration goals are generic and element-agnostic.',
     '- Focus on concrete, verifiable transformation.description and exploration phase goals.',
+    '- Preconditions are assumptions for human review, not runtime assertions. Use only evidence-backed assumptions.',
+    '- Avoid actions that change server-side data or require cleanup: submissions, purchases, bookings, deletion or account changes.',
+    '- Permutation actions must be independently applicable; mutually exclusive tabs are not independent actions.',
     '- mr_definition.precondition, transformation, and relation MUST be objects, not strings.',
     '- Exploration goals must be achievable without login; dismiss cookie banners if visible.',
     '- Each phase is an independent Playwright scenario from the homepage with a new browser context.',

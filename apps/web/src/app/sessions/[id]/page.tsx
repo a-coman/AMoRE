@@ -1,3 +1,4 @@
+import { ApiError } from '@metamorph/api-client';
 import { notFound } from 'next/navigation';
 import { api } from '@/lib/api';
 import { PageHeader } from '@/components/page-header';
@@ -36,8 +37,9 @@ export default async function SessionHubPage({ params }: Props) {
       api.getSession(id),
       api.getSessionActivity(id).catch(() => null),
     ]);
-  } catch {
-    notFound();
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) notFound();
+    throw error;
   }
 
   const { hostname, pathname } = parseUrl(session.url);

@@ -108,3 +108,21 @@ export const OBSERVATION_SPEC_SCHEMA_VERSION = 2 as const;
 
 /** Minimum bounding-box area (px²) for a valid result-count label element. */
 export const MIN_RESULT_LABEL_ELEMENT_AREA_PX = 2000;
+
+// LLM responses contain inventory IDs only. Resolved code belongs to the compiler.
+const [inputBinding, textBinding, numberBinding, pathnameBinding, paramsBinding,
+  listBinding, presenceBinding, compositeBinding] = ObservationBindingSchema.options;
+const unresolvedTarget = { resolved_locator: true, resolved_selector: true } as const;
+export const UnresolvedObservationBindingSchema = z.discriminatedUnion('kind', [
+  inputBinding.omit(unresolvedTarget),
+  textBinding.omit(unresolvedTarget),
+  numberBinding.omit(unresolvedTarget),
+  pathnameBinding,
+  paramsBinding,
+  listBinding.omit({ resolved_locators: true }),
+  presenceBinding.omit(unresolvedTarget),
+  compositeBinding.extend({ parts: z.array(CompositePartSchema.omit(unresolvedTarget)).min(1) }),
+]);
+export const UnresolvedObservableDefSchema = ObservableDefSchema.extend({
+  binding: UnresolvedObservationBindingSchema,
+});

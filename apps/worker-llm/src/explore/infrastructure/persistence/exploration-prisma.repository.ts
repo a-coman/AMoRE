@@ -1,3 +1,4 @@
+import type { ExploreLlmUsage } from '../openrouter/explore-llm-validation.error.js';
 import {
   OBSERVATION_SPEC_SCHEMA_VERSION,
   type CompilePlaybookResult,
@@ -17,6 +18,8 @@ export class ExplorationPrismaRepository {
     exploreJobId: string;
     transformFamily: string;
   }): Promise<{ mrVersionId: string }> {
+    const existing = await prisma.job.findUnique({ where: { id: input.exploreJobId }, select: { mrVersionId: true } });
+    if (existing?.mrVersionId) return { mrVersionId: existing.mrVersionId };
     return prisma.$transaction(async (tx: Prisma.TransactionClient) => {
       const mrDefinition = await tx.mrDefinition.create({
         data: {
@@ -190,17 +193,20 @@ export class ExplorationPrismaRepository {
         systemPrompt: input.audit.systemPrompt,
         userPrompt: input.audit.userPrompt,
         userPromptImages: input.audit.userPromptImages as Prisma.InputJsonValue,
-        responseJson: input.responseJson as Prisma.InputJsonValue,
+        responseJson: withUsage(input.responseJson, input.audit.usage),
         completedAt: new Date(),
       },
     });
   }
 
   async patchLlmCallResponse(input: { id: string; responseJson: unknown }): Promise<void> {
+    const existing = await prisma.llmCall.findUniqueOrThrow({ where: { id: input.id }, select: { responseJson: true } });
+    const metadata = existing.responseJson && typeof existing.responseJson === 'object' && !Array.isArray(existing.responseJson)
+      ? existing.responseJson._llm_usage : undefined;
     await prisma.llmCall.update({
       where: { id: input.id },
       data: {
-        responseJson: input.responseJson as Prisma.InputJsonValue,
+        responseJson: { ...responseRecord(input.responseJson), ...(metadata !== undefined ? { _llm_usage: metadata } : {}) } as Prisma.InputJsonValue,
       },
     });
   }
@@ -208,6 +214,7 @@ export class ExplorationPrismaRepository {
   async failLlmCall(input: {
     id: string;
     error: string;
+    usage?: ExploreLlmUsage;
     responseJson?: unknown;
     systemPrompt?: string;
     userPrompt?: string;
@@ -221,7 +228,8 @@ export class ExplorationPrismaRepository {
         ...(input.userPromptImages !== undefined
           ? { userPromptImages: input.userPromptImages as Prisma.InputJsonValue }
           : {}),
-        responseJson: (input.responseJson ?? { error: input.error }) as Prisma.InputJsonValue,
+        ...(input.usage ? { tokensIn: input.usage.tokensIn, tokensOut: input.usage.tokensOut, latencyMs: input.usage.latencyMs } : {}),
+        responseJson: withUsage(input.responseJson ?? { error: input.error }, input.usage),
         completedAt: new Date(),
       },
     });
@@ -263,4 +271,23 @@ export class ExplorationPrismaRepository {
 
     return row.mrVersion;
   }
+  async loadProbeResult(probeJobId: string) {
+    const job = await prisma.job.findUnique({ where: { id: probeJobId }, include: {
+      pageSnapshots: { orderBy: { createdAt: 'desc' }, take: 1, select: { id: true } },
+    } });
+    if (!job || !['done', 'failed'].includes(job.status)) return null;
+    return { probe_job_id: job.id, snapshot_id: job.pageSnapshots[0]?.id ?? null,
+      probe_status: job.status === 'done' ? 'ok' as const : 'failed' as const,
+      error: job.errorMessage ?? undefined };
+  }
+
+}
+
+function responseRecord(response: unknown): Record<string, unknown> {
+  return response && typeof response === 'object' && !Array.isArray(response)
+    ? response as Record<string, unknown> : { output: response };
+}
+
+function withUsage(response: unknown, usage?: ExploreLlmUsage): Prisma.InputJsonValue {
+  return { ...responseRecord(response), ...(usage ? { _llm_usage: usage } : {}) } as unknown as Prisma.InputJsonValue;
 }

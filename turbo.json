@@ -3,8 +3,110 @@
   "dangerouslyDisablePackageManagerCheck": true,
   "ui": "tui",
   "tasks": {
-    "dev": { "cache": false, "persistent": true },
-    "build": { "dependsOn": ["^build"], "outputs": ["dist/**", ".next/**"] },
-    "test": { "cache": true }
+    "dev": {
+      "cache": false,
+      "persistent": true
+    },
+    "build": {
+      "dependsOn": [
+        "^build"
+      ],
+      "outputs": [
+        "dist/**",
+        ".next/**"
+      ]
+    },
+    "test": {
+      "cache": true,
+      "dependsOn": [
+        "^build"
+      ]
+    },
+    "generate": {
+      "cache": true,
+      "outputs": [
+        "generated/prisma/**"
+      ]
+    },
+    "typecheck": {
+      "dependsOn": [
+        "^build"
+      ],
+      "outputs": []
+    },
+    "lint": {
+      "dependsOn": [
+        "^build"
+      ],
+      "outputs": []
+    },
+    "@metamorph/api#build": {
+      "dependsOn": [
+        "^build",
+        "@metamorph/api#generate"
+      ]
+    },
+    "@metamorph/api#test": {
+      "dependsOn": [
+        "^build",
+        "@metamorph/api#generate"
+      ]
+    },
+    "@metamorph/api#typecheck": {
+      "dependsOn": [
+        "^build",
+        "@metamorph/api#generate"
+      ],
+      "outputs": []
+    },
+    "@metamorph/worker-llm#build": {
+      "dependsOn": [
+        "^build",
+        "@metamorph/api#generate"
+      ],
+      "outputs": []
+    },
+    "@metamorph/worker-llm#test": {
+      "dependsOn": [
+        "^build",
+        "@metamorph/api#generate"
+      ],
+      "outputs": []
+    },
+    "@metamorph/worker-llm#typecheck": {
+      "dependsOn": [
+        "^build",
+        "@metamorph/api#generate"
+      ],
+      "outputs": []
+    },
+    "@metamorph/worker-playwright#build": {
+      "dependsOn": [
+        "^build",
+        "@metamorph/api#generate"
+      ],
+      "outputs": []
+    },
+    "@metamorph/worker-playwright#test": {
+      "dependsOn": [
+        "^build",
+        "@metamorph/api#generate"
+      ],
+      "outputs": []
+    },
+    "@metamorph/worker-playwright#typecheck": {
+      "dependsOn": [
+        "^build",
+        "@metamorph/api#generate"
+      ],
+      "outputs": []
+    },
+    "@metamorph/api#lint": {
+      "dependsOn": [
+        "^build",
+        "generate"
+      ],
+      "outputs": []
+    }
   }
 }

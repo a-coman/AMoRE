@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { Calendar, ExternalLink, Settings } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { SiteFavicon } from '@/components/site-favicon';
@@ -41,15 +41,11 @@ export function SessionPageClient({
     mrVersions,
   } = useSessionHubState(session);
 
-  const [selectedFamily, setSelectedFamily] = useState<ActivitySelection>(() =>
+  const [selection, setSelectedFamily] = useState<ActivitySelection>(() =>
     resolveDefaultActivitySelection(session.mrVersions, session.transformFamilies),
   );
 
-  useEffect(() => {
-    setSelectedFamily((current) =>
-      syncActivitySelection(current, mrVersions, session.transformFamilies),
-    );
-  }, [mrVersions, session.transformFamilies]);
+  const selectedFamily = syncActivitySelection(selection, mrVersions, session.transformFamilies);
 
   return (
     <>

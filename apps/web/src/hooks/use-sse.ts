@@ -1,126 +1,48 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useEffectEvent } from 'react';
 import { subscribeSessionEvents, subscribeMrVersionEvents } from '@metamorph/api-client/sse';
 import type { SessionEvent, MrVersionEvent } from '@metamorph/api-client';
 import { baseUrl } from '@/lib/api';
 
 export type SseConnectionState = 'connecting' | 'connected' | 'error' | 'closed';
+type StreamEvent = { type: string; reason?: 'complete' | 'timeout' };
+type Callbacks = { onOpen?: () => void; onError?: (error: Event) => void };
+type StreamFactory<T> = (config: { baseUrl: string }, id: string,
+  onEvent: (event: T) => void, callbacks?: Callbacks) => EventSource;
+type Options = { onConnectionChange?: (state: SseConnectionState) => void; reconnectKey?: number };
 
-function closeEventSource(source: EventSource) {
-  source.close();
-}
-
-export function useSessionEvents(
-  sessionId: string | null,
-  onEvent: (event: SessionEvent) => void,
-  options?: {
-    onConnectionChange?: (state: SseConnectionState) => void;
-    reconnectKey?: number;
-  },
-) {
-  const onEventRef = useRef(onEvent);
-  onEventRef.current = onEvent;
-  const onConnectionChangeRef = useRef(options?.onConnectionChange);
-  onConnectionChangeRef.current = options?.onConnectionChange;
+function useEventStream<T extends StreamEvent>(id: string | null, connect: StreamFactory<T>,
+  onEvent: (event: T) => void, options?: Options) {
+  const receive = useEffectEvent(onEvent);
+  const connectionChanged = useEffectEvent((state: SseConnectionState) => options?.onConnectionChange?.(state));
   const reconnectKey = options?.reconnectKey ?? 0;
-
   useEffect(() => {
-    if (!sessionId) return;
-
-    onConnectionChangeRef.current?.('connecting');
-
-    let receivedMessage = false;
-    let closedIntentionally = false;
-
-    const source = subscribeSessionEvents(
-      { baseUrl },
-      sessionId,
-      (e) => {
-        if (e.type === 'stream.end') {
-          closedIntentionally = true;
-          closeEventSource(source);
-          onConnectionChangeRef.current?.('closed');
+    if (!id) return;
+    connectionChanged('connecting');
+    let intentionallyClosed = false;
+    const source = connect({ baseUrl }, id, (event) => {
+      if (event.type === 'stream.end') {
+        if (event.reason === 'timeout') {
+          // The server closes the response; EventSource reconnects with a fresh snapshot.
+          connectionChanged('connecting');
           return;
         }
-
-        receivedMessage = true;
-        onEventRef.current(e);
-      },
-      {
-        onOpen: () => onConnectionChangeRef.current?.('connected'),
-        onError: () => {
-          if (closedIntentionally) return;
-          if (receivedMessage) {
-            closedIntentionally = true;
-            closeEventSource(source);
-            onConnectionChangeRef.current?.('closed');
-            return;
-          }
-          onConnectionChangeRef.current?.('error');
-        },
-      },
-    );
-
-    return () => {
-      closedIntentionally = true;
-      closeEventSource(source);
-      onConnectionChangeRef.current?.('closed');
-    };
-  }, [sessionId, reconnectKey]);
+        intentionallyClosed = true; source.close(); connectionChanged('closed');
+        return;
+      }
+      receive(event);
+    }, {
+      onOpen: () => connectionChanged('connected'),
+      onError: () => { if (!intentionallyClosed) connectionChanged('error'); },
+    });
+    return () => { intentionallyClosed = true; source.close(); };
+  }, [id, connect, reconnectKey]);
 }
 
-export function useMrVersionEvents(
-  mrVersionId: string | null,
-  onEvent: (event: MrVersionEvent) => void,
-  options?: { onConnectionChange?: (state: SseConnectionState) => void },
-) {
-  const onEventRef = useRef(onEvent);
-  onEventRef.current = onEvent;
-  const onConnectionChangeRef = useRef(options?.onConnectionChange);
-  onConnectionChangeRef.current = options?.onConnectionChange;
-
-  useEffect(() => {
-    if (!mrVersionId) return;
-
-    onConnectionChangeRef.current?.('connecting');
-
-    let receivedMessage = false;
-    let closedIntentionally = false;
-
-    const source = subscribeMrVersionEvents(
-      { baseUrl },
-      mrVersionId,
-      (e) => {
-        if (e.type === 'stream.end') {
-          closedIntentionally = true;
-          closeEventSource(source);
-          onConnectionChangeRef.current?.('closed');
-          return;
-        }
-
-        receivedMessage = true;
-        onEventRef.current(e);
-      },
-      {
-        onOpen: () => onConnectionChangeRef.current?.('connected'),
-        onError: () => {
-          if (closedIntentionally) return;
-          if (receivedMessage) {
-            closedIntentionally = true;
-            closeEventSource(source);
-            onConnectionChangeRef.current?.('closed');
-            return;
-          }
-          onConnectionChangeRef.current?.('error');
-        },
-      },
-    );
-
-    return () => {
-      closedIntentionally = true;
-      closeEventSource(source);
-      onConnectionChangeRef.current?.('closed');
-    };
-  }, [mrVersionId]);
+export function useSessionEvents(sessionId: string | null, onEvent: (event: SessionEvent) => void, options?: Options) {
+  useEventStream(sessionId, subscribeSessionEvents, onEvent, options);
+}
+export function useMrVersionEvents(mrVersionId: string | null, onEvent: (event: MrVersionEvent) => void, options?: Options) {
+  useEventStream(mrVersionId, subscribeMrVersionEvents, onEvent, options);
 }
