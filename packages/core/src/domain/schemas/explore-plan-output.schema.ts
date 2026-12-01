@@ -1,10 +1,6 @@
 import { z } from 'zod';
 import { SlotStepSchema } from './generation-slots.schema.js';
 
-const PlannedStepSchema = SlotStepSchema.omit({
-  resolved_locator: true, resolved_selector: true, fill_behavior: true,
-});
-
 export const PLAN_EXPLORE_MAX_STEPS_PER_BATCH = 3;
 
 export const ExplorePlanActionSchema = z.enum([
@@ -20,15 +16,15 @@ const ExplorePlanRationaleSchema = z.object({
 export const ExplorePlanOutputSchema = z.discriminatedUnion('action', [
   ExplorePlanRationaleSchema.extend({
     action: z.literal('append_steps'),
-    steps: z.array(PlannedStepSchema).min(1).max(PLAN_EXPLORE_MAX_STEPS_PER_BATCH),
+    steps: z.array(SlotStepSchema).min(1).max(PLAN_EXPLORE_MAX_STEPS_PER_BATCH),
   }),
   ExplorePlanRationaleSchema.extend({
     action: z.literal('scenario_complete'),
-    steps: z.array(PlannedStepSchema).min(1).max(PLAN_EXPLORE_MAX_STEPS_PER_BATCH).optional(),
+    steps: z.array(SlotStepSchema).min(1).max(PLAN_EXPLORE_MAX_STEPS_PER_BATCH).optional(),
   }),
   ExplorePlanRationaleSchema.extend({
     action: z.literal('abort'),
-    steps: z.array(PlannedStepSchema).min(1).max(PLAN_EXPLORE_MAX_STEPS_PER_BATCH).optional(),
+    steps: z.array(SlotStepSchema).min(1).max(PLAN_EXPLORE_MAX_STEPS_PER_BATCH).optional(),
   }),
 ]);
 

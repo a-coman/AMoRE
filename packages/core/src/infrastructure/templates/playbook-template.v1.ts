@@ -6,7 +6,7 @@ import {
   type ObservationExtractorContext,
 } from './observation-extractors.v1.js';
 
-export const PLAYBOOK_TEMPLATE_VERSION = 'playbook-template@6';
+export const PLAYBOOK_TEMPLATE_VERSION = 'playbook-template@5';
 
 export type PlaybookRenderInput = {
   observables: ObservableDef[];

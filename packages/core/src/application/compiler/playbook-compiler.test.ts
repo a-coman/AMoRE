@@ -127,7 +127,7 @@ describe('compilePlaybook with observables', () => {
     assert.match(compiled.playbookContent, /parseLocalizedNumbers/);
     assert.match(compiled.playbookContent, /__stablePollCount/);
     assert.match(compiled.playbookContent, /waitUntil: 'load'/);
-    assert.equal(compiled.templateVersion, 'playbook-template@6');
+    assert.equal(compiled.templateVersion, 'playbook-template@5');
     assert.deepEqual(
       compiled.observationSpec.observables.map(({ key }) => key),
       slots.observation.observables.map(({ key }) => key),
