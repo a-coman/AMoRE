@@ -296,6 +296,7 @@ function withBatchFinalized(
 }
 
 export function buildExploreGraph(deps: ExploreGraphDeps) {
+  let checkpointSequence = 0;
 
   async function checkUserPause(sessionId: string): Promise<void> {
     if (await deps.sessionControl.isPauseRequested(sessionId)) {
@@ -807,6 +808,7 @@ export function buildExploreGraph(deps: ExploreGraphDeps) {
 
     const llmCallId = verifyResult.llmCallId;
 
+    checkpointSequence += 1;
     await deps.explorationRepo.saveCheckpoint({
       mrVersionId: state.mrVersionId,
       llmCallId,
@@ -1360,10 +1362,6 @@ export function buildExploreGraph(deps: ExploreGraphDeps) {
   ): string | null {
     if (observables.length === 0) {
       return 'observe_spec returned no observables';
-    }
-
-    if (transformFamily === 'subset' && !observables.some((item) => item.compare === 'cardinality_lte')) {
-      return 'Subset requires a numeric result-count observable with compare cardinality_lte';
     }
 
     const keys = new Set<string>();
