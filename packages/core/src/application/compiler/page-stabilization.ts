@@ -15,14 +15,15 @@ export const ADAPTIVE_SETTLE_MAX_MS_GOTO = 8000;
 export const ADAPTIVE_SETTLE_MAX_MS_ACTION = 5000;
 export const ADAPTIVE_SETTLE_MAX_MS_CAPTURE = 8000;
 
-export const PAGE_READY_MIN_BODY_TEXT = 120;
-export const PAGE_READY_MAIN_TEXT_MIN = 40;
+export const PAGE_READY_MIN_BODY_TEXT = 1;
+export const PAGE_READY_MAIN_TEXT_MIN = 1;
 
 export type StabilizePhase = 'after_goto' | 'after_action' | 'before_capture';
 
 export type PageReadyMetrics = {
   readyState: string;
   bodyTextLength: number;
+  bodyTextFingerprint: number;
   mainTextLength: number | null;
   visibleBusyCount: number;
 };
@@ -56,31 +57,22 @@ export function assessPageReady(metrics: PageReadyMetrics): boolean {
 
 export function shouldStopAdaptiveSettle(input: {
   metrics: PageReadyMetrics;
-  previousBodyTextLength: number | null;
+  previousTextFingerprint: number | null;
   stablePollCount: number;
 }): { stop: boolean; nextStablePollCount: number } {
-  if (assessPageReady(input.metrics)) {
-    return { stop: true, nextStablePollCount: 0 };
-  }
-
-  if (
-    input.previousBodyTextLength !== null &&
-    input.metrics.bodyTextLength === input.previousBodyTextLength &&
-    input.metrics.bodyTextLength >= PAGE_READY_MIN_BODY_TEXT
-  ) {
-    const nextStablePollCount = input.stablePollCount + 1;
-    if (nextStablePollCount >= 2) {
-      return { stop: true, nextStablePollCount };
-    }
-    return { stop: false, nextStablePollCount };
-  }
-
-  return { stop: false, nextStablePollCount: 0 };
+  if (!assessPageReady(input.metrics)) return { stop: false, nextStablePollCount: 0 };
+  const count = input.previousTextFingerprint === input.metrics.bodyTextFingerprint
+    ? input.stablePollCount + 1 : 0;
+  return { stop: count >= 2, nextStablePollCount: count };
 }
 
 /** Browser-side metrics collection body (shared by runtime evaluate and codegen). */
 export const COLLECT_PAGE_READY_METRICS_BODY = `
   const bodyText = (document.body?.innerText ?? '').trim();
+  let bodyTextFingerprint = 2166136261;
+  for (let index = 0; index < bodyText.length; index++) {
+    bodyTextFingerprint = Math.imul(bodyTextFingerprint ^ bodyText.charCodeAt(index), 16777619);
+  }
   const main = document.querySelector('main, [role="main"], #content, #bodyconstraint-inner');
   const mainText = main ? (main.textContent ?? '').trim() : null;
   let visibleBusyCount = 0;
@@ -93,6 +85,7 @@ export const COLLECT_PAGE_READY_METRICS_BODY = `
   return {
     readyState: document.readyState,
     bodyTextLength: bodyText.length,
+    bodyTextFingerprint,
     mainTextLength: mainText !== null ? mainText.length : null,
     visibleBusyCount,
   };
@@ -118,37 +111,28 @@ export function renderAdaptiveSettleCode(indent: string, maxMs: number): string 
   const ii = `${indent}  `;
   const iii = `${indent}    `;
   const iiii = `${indent}      `;
-  const iiiii = `${indent}        `;
 
   return `${i}await (async () => {
 ${ii}const __maxMs = ${maxMs};
 ${ii}const __initialMs = ${ADAPTIVE_SETTLE_INITIAL_MS};
 ${ii}const __pollMs = ${ADAPTIVE_SETTLE_POLL_MS};
-${ii}const __minBodyText = ${PAGE_READY_MIN_BODY_TEXT};
 ${ii}const __start = Date.now();
-${ii}let __previousBodyTextLength = null;
+${ii}let __previousTextFingerprint = null;
 ${ii}let __stablePollCount = 0;
 ${ii}await page.waitForTimeout(__initialMs);
 ${ii}while (Date.now() - __start < __maxMs) {
 ${iii}const __metrics = ${renderCollectPageReadyMetricsExpression()};
 ${iii}if (${renderAssessPageReadyExpression('__metrics')}) {
-${iiii}return;
-${iii}}
-${iii}if (
-${iiii}__previousBodyTextLength !== null &&
-${iiii}__metrics.bodyTextLength === __previousBodyTextLength &&
-${iiii}__metrics.bodyTextLength >= __minBodyText
-${iii}) {
-${iiii}__stablePollCount++;
-${iiii}if (__stablePollCount >= 2) {
-${iiiii}return;
-${iiii}}
+${iiii}__stablePollCount = __previousTextFingerprint === __metrics.bodyTextFingerprint ? __stablePollCount + 1 : 0;
+${iiii}if (__stablePollCount >= 2) return;
 ${iii}} else {
 ${iiii}__stablePollCount = 0;
 ${iii}}
-${iii}__previousBodyTextLength = __metrics.bodyTextLength;
+${iii}__previousTextFingerprint = __metrics.bodyTextFingerprint;
 ${iii}await page.waitForTimeout(__pollMs);
 ${ii}}
+${ii}const __finalMetrics = ${renderCollectPageReadyMetricsExpression()};
+${ii}if (__finalMetrics.visibleBusyCount > 0 || __finalMetrics.readyState === 'loading') throw new Error('Page remains busy after stabilization');
 ${i}})();`;
 }
 

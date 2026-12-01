@@ -1,5 +1,5 @@
+import type { PlaybookTrace } from '../../playwright/playbook-runner.adapter.js';
 import { createHash } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
 import type { Prisma } from '../../../../../../api/generated/prisma/client.js';
 import {
   ArtifactKind,
@@ -12,6 +12,11 @@ import type { MrEvaluationResult, ObservableDef } from '@metamorph/core';
 import { deriveFinalUrlFromObservation } from '@metamorph/core';
 
 export class RunPrismaRepository {
+  async isCompleted(runId: string): Promise<boolean> {
+    const run = await prisma.run.findUnique({ where: { id: runId }, select: { status: true } });
+    return run?.status === RunStatus.completed;
+  }
+
   async markRunning(runId: string): Promise<void> {
     await prisma.run.update({
       where: { id: runId },
@@ -53,10 +58,6 @@ export class RunPrismaRepository {
     sourceObservation: Record<string, unknown>;
     followUpObservation: Record<string, unknown>;
     evaluation: MrEvaluationResult;
-    traceZipPath: string | null;
-    artifactStorage: {
-      put(key: string, body: Buffer, contentType: string): Promise<void>;
-    };
   }): Promise<void> {
     const sourceHash = hashPayload(input.sourceObservation);
     const followUpHash = hashPayload(input.followUpObservation);
@@ -115,29 +116,27 @@ export class RunPrismaRepository {
         });
       }
 
-      if (input.traceZipPath) {
-        const traceBody = await readFile(input.traceZipPath);
-        const artifactPath = `sessions/${input.sessionId}/runs/${input.runId}/trace.zip`;
 
-        await input.artifactStorage.put(
-          artifactPath,
-          traceBody,
-          'application/zip',
-        );
-
-        await tx.artifact.create({
-          data: {
-            sessionId: input.sessionId,
-            runId: input.runId,
-            kind: ArtifactKind.trace,
-            path: artifactPath,
-            mimeType: 'application/zip',
-            sizeBytes: traceBody.byteLength,
-          },
-        });
-      }
     });
   }
+  async saveTraces(runId: string, sessionId: string, traces: PlaybookTrace[], storage: {
+    put(key: string, body: Buffer, contentType: string): Promise<void>;
+  }): Promise<void> {
+    const errors: string[] = [];
+    for (const trace of traces) {
+      try {
+        const path = `sessions/${sessionId}/runs/${runId}/${trace.role}.trace.zip`;
+        await storage.put(path, trace.body, 'application/zip');
+        await prisma.artifact.create({ data: { sessionId, runId, path,
+          kind: ArtifactKind.trace, mimeType: 'application/zip', sizeBytes: trace.body.byteLength } });
+      } catch (error) { errors.push(`${trace.role}: ${String(error)}`); }
+    }
+    if (errors.length) {
+      console.error('Run trace storage failed:', errors);
+      await prisma.$executeRaw`UPDATE runs SET input_bundle = input_bundle || ${JSON.stringify({ artifact_errors: errors })}::jsonb WHERE id=${runId}::uuid`;
+    }
+  }
+
 }
 
 function hashPayload(payload: Record<string, unknown>): string {

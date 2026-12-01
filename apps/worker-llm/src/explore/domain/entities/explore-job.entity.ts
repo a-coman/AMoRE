@@ -92,10 +92,17 @@ export class ExploreJob extends Entity<ExploreJobProps> {
     this.props.finishedAt = new Date();
   }
 
+  wait(): void {
+    this.props.status = JobStatus.waiting;
+    this.props.finishedAt = null;
+  }
+
   reopen(): void {
     if (
       this.props.status === JobStatus.done ||
-      this.props.status === JobStatus.failed
+      this.props.status === JobStatus.failed ||
+      this.props.status === JobStatus.waiting ||
+      this.props.status === JobStatus.paused
     ) {
       this.props.status = JobStatus.running;
       this.props.finishedAt = null;

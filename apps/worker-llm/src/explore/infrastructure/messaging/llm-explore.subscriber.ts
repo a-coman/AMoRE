@@ -1,4 +1,6 @@
-import amqplib, { type Channel, type ChannelModel, type ConsumeMessage } from 'amqplib';
+import type { Channel, ConsumeMessage } from 'amqplib';
+import { ReliableConsumer } from '@metamorph/job-runtime';
+import { setTimeout as delay } from 'node:timers/promises';
 import {
   QUEUE_LLM,
   llmJobMessageSchema,
@@ -16,68 +18,33 @@ export type LlmExploreSubscriberConfig = {
 };
 
 export class LlmExploreSubscriber {
-  private connection: ChannelModel | null = null;
-  private channel: Channel | null = null;
-  private consumerTag: string | null = null;
+  private readonly consumer: ReliableConsumer;
 
   constructor(
     private readonly exploreJobService: ExploreJobService,
-    private readonly config: LlmExploreSubscriberConfig,
-  ) {}
-
-  async start(): Promise<void> {
-    this.connection = await amqplib.connect(this.config.url);
-    this.channel = await this.connection.createChannel();
-    const concurrency = resolveLlmConcurrency(process.env);
-    await this.channel.prefetch(concurrency);
-
-    const { consumerTag } = await this.channel.consume(
-      QUEUE_LLM,
-      (message) => {
-        void this.handleMessage(message);
-      },
-    );
-
-    this.consumerTag = consumerTag;
-    console.log(
-      `Consuming queue ${QUEUE_LLM} (up to ${concurrency} parallel explore jobs)`,
-    );
+    config: LlmExploreSubscriberConfig,
+  ) {
+    this.consumer = new ReliableConsumer({ url: config.url, queue: QUEUE_LLM, concurrency: resolveLlmConcurrency(process.env) },
+      (message, channel) => this.handleMessage(message, channel));
   }
 
-  async stop(): Promise<void> {
-    if (this.channel && this.consumerTag) {
-      await this.channel.cancel(this.consumerTag);
-      this.consumerTag = null;
-    }
+  async start(): Promise<void> { await this.consumer.start(); }
+  async stop(): Promise<void> { await this.consumer.stop(); await this.exploreJobService.close(); }
 
-    try {
-      await this.channel?.close();
-    } catch {
-      // ignore shutdown errors
-    }
-
-    try {
-      await this.connection?.close();
-    } catch {
-      // ignore shutdown errors
-    }
-
-    this.channel = null;
-    this.connection = null;
-  }
-
-  private async handleMessage(message: ConsumeMessage | null): Promise<void> {
-    if (!message || !this.channel) {
+  private async handleMessage(message: ConsumeMessage | null, channel: Channel): Promise<void> {
+    if (!message) {
       return;
     }
 
+    let raw: unknown;
+    try { raw = JSON.parse(message.content.toString()); }
+    catch { channel.nack(message, false, false); return; }
     try {
-      const raw = JSON.parse(message.content.toString()) as unknown;
       const parsed = llmJobMessageSchema.safeParse(raw);
 
       if (!parsed.success) {
         console.error('Invalid LLM job message — sending to DLQ');
-        this.channel.nack(message, false, false);
+        channel.nack(message, false, false);
         return;
       }
 
@@ -112,30 +79,31 @@ export class LlmExploreSubscriber {
             });
 
       if (result.isRight()) {
-        this.channel.ack(message);
+        channel.ack(message);
         return;
       }
 
       const error = result.value;
       if (error instanceof JobNotRunnableError || error instanceof JobPausedError) {
         console.warn(error.errorMessage);
-        this.channel.ack(message);
+        channel.ack(message);
         return;
       }
 
       if (error instanceof JobNotFoundError) {
         console.warn(error.errorMessage);
-        this.channel.nack(message, false, false);
+        channel.nack(message, false, false);
         return;
       }
 
       console.error(error.errorMessage);
-      this.channel.ack(message);
+      channel.ack(message);
     } catch (error) {
       const messageText =
         error instanceof Error ? error.message : 'Unknown consumer error';
       console.error(`Transient explore consumer error: ${messageText}`);
-      this.channel.nack(message, false, true);
+      await delay(1000);
+      channel.nack(message, false, true);
     }
   }
 }

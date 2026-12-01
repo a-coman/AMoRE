@@ -1,3 +1,4 @@
+import { getJobRuntime } from '@metamorph/job-runtime';
 import { config } from 'dotenv';
 import { resolve } from 'node:path';
 import {
@@ -22,11 +23,13 @@ function parseJobId(args: string[]): string | undefined {
 
 async function runConsume(): Promise<void> {
   const subscriber = createLlmExploreSubscriber();
+  getJobRuntime().start();
   await subscriber.start();
 
   const shutdown = async (signal: string) => {
     console.log(`Received ${signal}, shutting down consumer...`);
     await subscriber.stop();
+    await getJobRuntime().stop();
     await prisma.$disconnect();
     process.exit(0);
   };
@@ -55,6 +58,7 @@ async function main() {
     }
 
     const exploreJob = createExploreJobService();
+    try {
     const result = await exploreJob.run(jobId);
 
     if (result.isLeft()) {
@@ -63,6 +67,7 @@ async function main() {
 
     console.log(`MR version: ${result.value.mrVersionId ?? 'pending'}`);
     return;
+    } finally { await exploreJob.close(); }
   }
 
   if (command === 'consume') {
@@ -80,7 +85,6 @@ main()
     process.exitCode = 1;
   })
   .finally(async () => {
-    if (process.argv[2] !== 'consume') {
-      await prisma.$disconnect();
-    }
+    await getJobRuntime().stop();
+    await prisma.$disconnect();
   });

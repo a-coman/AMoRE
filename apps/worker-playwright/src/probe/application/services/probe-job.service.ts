@@ -1,3 +1,4 @@
+import { getJobRuntime } from '@metamorph/job-runtime';
 import { withProbeGotoPrefix } from '@metamorph/core';
 import type { DomainError, Either } from '@metamorph/utils';
 import { left, right } from '@metamorph/utils';
@@ -36,6 +37,10 @@ export class ProbeJobService {
   ) {}
 
   async run(jobId: string): Promise<Either<DomainError, void>> {
+    return getJobRuntime().exclusive(jobId, () => this.runLocked(jobId));
+  }
+
+  private async runLocked(jobId: string): Promise<Either<DomainError, void>> {
     const job = await this.jobRepository.findById(jobId);
     if (!job) {
       return left(new ProbeJobNotFoundError(jobId));
@@ -131,6 +136,7 @@ export class ProbeJobService {
 
       return right(undefined);
     } catch (error) {
+      if (job.status === 'done') throw error;
       const message =
         error instanceof Error ? error.message : 'Unknown probe job error';
 

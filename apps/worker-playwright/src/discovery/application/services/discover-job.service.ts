@@ -1,3 +1,4 @@
+import { getJobRuntime } from '@metamorph/job-runtime';
 import type { Browser } from 'playwright';
 import type { DomainError, Either } from '@metamorph/utils';
 import { left, right } from '@metamorph/utils';
@@ -26,6 +27,10 @@ export class DiscoverJobService implements DiscoverJobPort {
   ) {}
 
   async run(jobId: string): Promise<Either<DomainError, void>> {
+    return getJobRuntime().exclusive(jobId, () => this.runLocked(jobId));
+  }
+
+  private async runLocked(jobId: string): Promise<Either<DomainError, void>> {
     const job = await this.jobRepository.findById(jobId);
     if (!job) {
       return left(new JobNotFoundError(jobId));
@@ -44,6 +49,7 @@ export class DiscoverJobService implements DiscoverJobPort {
     await this.jobRepository.save(job);
 
     let browser: Browser | null = null;
+    let captured = false;
 
     try {
       browser = await this.launchBrowser();
@@ -59,14 +65,12 @@ export class DiscoverJobService implements DiscoverJobPort {
         inventory,
       });
 
-      job.complete();
-      await this.jobRepository.save(job);
-
       if (await sessionControlChecker.isPauseRequested(job.sessionId)) {
         await pauseSessionJob(job.sessionId, jobId);
         return left(new JobPausedError(jobId));
       }
 
+      captured = true;
       await this.chainExploreJob.chain({
         sessionId: job.sessionId,
         sessionUrl: job.sessionUrl,
@@ -74,12 +78,16 @@ export class DiscoverJobService implements DiscoverJobPort {
         parentDiscoverJobId: job.id.value,
       });
 
+      job.complete();
+      await this.jobRepository.save(job);
+
       console.log(
         `Discover job ${jobId} done — snapshot ${result.pageSnapshotId}, artifact ${result.artifactPath}`,
       );
 
       return right(undefined);
     } catch (error) {
+      if (captured) throw error;
       const message =
         error instanceof Error ? error.message : 'Unknown discover job error';
 

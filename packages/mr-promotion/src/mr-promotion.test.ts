@@ -31,6 +31,7 @@ type MrRow = {
   sessionId: string;
   status: string;
   playbookBlobId: string | null;
+  runs?: Array<{ id: string }>;
   generationSlots?: unknown;
   replayBundleHash?: string | null;
   session?: { mode: 'hitl' | 'auto'; controlStatus: string; url: string };
@@ -192,6 +193,18 @@ describe('mr-promotion', () => {
       assert.match(result.jobId, /^job-/);
       assert.match(result.runId, /^run-/);
     }
+  });
+
+  it('recovers an approved MR after a crash before execution', async () => {
+    const deps = createMockPrisma({ mr: { id: 'mr-1', sessionId: 'session-1', status: 'approved', playbookBlobId: 'blob-1',
+      session: { mode: 'auto', controlStatus: 'active', url: 'https://example.com' }, playbookBlob: DEFAULT_PLAYBOOK_BLOB, runs: [] } });
+    assert.equal((await promoteMrVersionIfAuto(deps, 'mr-1')).outcome, 'promoted');
+  });
+
+  it('does not automatically execute an MR that already has a run', async () => {
+    const deps = createMockPrisma({ mr: { id: 'mr-1', sessionId: 'session-1', status: 'approved', playbookBlobId: 'blob-1',
+      session: { mode: 'auto', controlStatus: 'active', url: 'https://example.com' }, playbookBlob: DEFAULT_PLAYBOOK_BLOB, runs: [{ id: 'run-1' }] } });
+    assert.deepEqual(await promoteMrVersionIfAuto(deps, 'mr-1'), { outcome: 'skipped', reason: 'wrong_status' });
   });
 
   it('fails enqueue without failing approve', async () => {

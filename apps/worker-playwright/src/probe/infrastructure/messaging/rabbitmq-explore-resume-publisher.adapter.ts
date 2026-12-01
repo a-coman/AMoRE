@@ -3,21 +3,19 @@ import {
   RABBITMQ_EXCHANGE_DEFAULT,
   type LlmExploreResumeMessage,
 } from '@metamorph/contracts';
-import amqplib from 'amqplib';
+import { getJobRuntime } from '@metamorph/job-runtime';
 import {
   ExploreResumePublisherPort,
   type PublishedProbeFailureContext,
 } from '../../application/ports/explore-resume-publisher.port.js';
 
 export class RabbitMqExploreResumePublisherAdapter extends ExploreResumePublisherPort {
-  private readonly exchange: string;
 
   constructor(
-    private readonly url: string,
-    exchange = process.env.RABBITMQ_EXCHANGE ?? RABBITMQ_EXCHANGE_DEFAULT,
+    _url: string,
+    _exchange = process.env.RABBITMQ_EXCHANGE ?? RABBITMQ_EXCHANGE_DEFAULT,
   ) {
     super();
-    this.exchange = exchange;
   }
 
   async publishExploreResume(input: {
@@ -29,10 +27,6 @@ export class RabbitMqExploreResumePublisherAdapter extends ExploreResumePublishe
     error?: string;
     failureContext?: PublishedProbeFailureContext;
   }): Promise<void> {
-    const connection = await amqplib.connect(this.url);
-    const channel = await connection.createConfirmChannel();
-
-    try {
       const message: LlmExploreResumeMessage = {
         job_id: input.exploreJobId,
         session_id: input.sessionId,
@@ -49,25 +43,6 @@ export class RabbitMqExploreResumePublisherAdapter extends ExploreResumePublishe
         },
       };
 
-      const body = Buffer.from(JSON.stringify(message));
-      const published = channel.publish(
-        this.exchange,
-        JOB_LLM_EXPLORE_RESUME,
-        body,
-        {
-          contentType: 'application/json',
-          persistent: true,
-        },
-      );
-
-      if (!published) {
-        throw new Error('RabbitMQ publish buffer is full');
-      }
-
-      await channel.waitForConfirms();
-    } finally {
-      await channel.close();
-      await connection.close();
-    }
+    await getJobRuntime().publish(JOB_LLM_EXPLORE_RESUME, message);
   }
 }

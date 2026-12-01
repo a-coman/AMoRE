@@ -5,7 +5,7 @@ import {
 } from '@metamorph/contracts';
 import type { SlotStep } from '@metamorph/core';
 import { JobStatus as PrismaJobStatus, JobType as PrismaJobType } from '../../../../../api/generated/prisma/enums.js';
-import amqplib from 'amqplib';
+import { getJobRuntime, stableJobId } from '@metamorph/job-runtime';
 import { prisma } from '../../../shared/infrastructure/prisma/prisma-client.js';
 import type { ExplorePhase } from '../graph/explore-state.js';
 
@@ -19,13 +19,11 @@ type PublishProbeInput = {
 };
 
 export class ProbeJobPublisher {
-  private readonly exchange: string;
 
   constructor(
-    private readonly rabbitUrl: string,
-    exchange = process.env.RABBITMQ_EXCHANGE ?? RABBITMQ_EXCHANGE_DEFAULT,
+    _rabbitUrl: string,
+    _exchange = process.env.RABBITMQ_EXCHANGE ?? RABBITMQ_EXCHANGE_DEFAULT,
   ) {
-    this.exchange = exchange;
   }
 
   async publishIncremental(input: PublishProbeInput & {
@@ -77,8 +75,11 @@ export class ProbeJobPublisher {
   }): Promise<string> {
     const mode = input.mode ?? 'incremental';
 
-    const job = await prisma.job.create({
-      data: {
+    const id = stableJobId(input.exploreJobId, JSON.stringify([input.phase, mode,
+      input.inventorySnapshotId, input.cycleIteration, input.validatedPrefix, input.probeSteps]));
+    const job = await prisma.job.upsert({ where: { id }, update: {},
+      create: {
+        id,
         sessionId: input.sessionId,
         mrVersionId: input.mrVersionId,
         type: PrismaJobType.probe,
@@ -99,10 +100,6 @@ export class ProbeJobPublisher {
       },
     });
 
-    const connection = await amqplib.connect(this.rabbitUrl);
-    const channel = await connection.createConfirmChannel();
-
-    try {
       const message: PlaywrightProbeJobMessage = {
         job_id: job.id,
         session_id: input.sessionId,
@@ -123,23 +120,7 @@ export class ProbeJobPublisher {
         },
       };
 
-      const body = Buffer.from(JSON.stringify(message));
-      const published = channel.publish(
-        this.exchange,
-        JOB_PLAYWRIGHT_PROBE,
-        body,
-        { contentType: 'application/json', persistent: true },
-      );
-
-      if (!published) {
-        throw new Error('RabbitMQ publish buffer is full');
-      }
-
-      await channel.waitForConfirms();
-    } finally {
-      await channel.close();
-      await connection.close();
-    }
+    await getJobRuntime().publish(JOB_PLAYWRIGHT_PROBE, message);
 
     return job.id;
   }

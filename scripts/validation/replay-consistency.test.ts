@@ -41,6 +41,13 @@ describe('classifyReplayConsistency', () => {
     assert.equal(classifyReplayConsistency(runs), 'observation_drift');
   });
 
+  it('reports verdict drift even when observations also change', () => {
+    assert.equal(classifyReplayConsistency([run({}), run({ verdictStrict: 'fail', sourcePayloadHash: 'different' })]), 'verdict_drift');
+  });
+  it('does not call missing evidence or a single execution stable', () => {
+    assert.equal(classifyReplayConsistency([run({})]), 'insufficient_evidence');
+    assert.equal(classifyReplayConsistency([run({ verdictStrict: null }), run({ sourcePayloadHash: null })]), 'insufficient_evidence');
+  });
   it('returns execute_failure when any run is incomplete', () => {
     const runs = [run({}), run({ status: 'failed' })];
     assert.equal(classifyReplayConsistency(runs), 'execute_failure');

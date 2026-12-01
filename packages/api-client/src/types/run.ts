@@ -14,6 +14,7 @@ export type RunInputBundleDto = {
 export type RunSummaryDto = {
   id: string;
   status: string;
+  jobStatus?: string;
   verdictStrict: string | null;
   attempt: number;
   createdAt: Date;
@@ -25,6 +26,7 @@ export type RunDetailsDto = {
   mrVersionId: string;
   jobId: string;
   status: string;
+  jobStatus?: string;
   verdictStrict: string | null;
   attempt: number;
   sourceFinalUrl: string | null;

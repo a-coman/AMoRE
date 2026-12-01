@@ -1,12 +1,5 @@
-import {
-  Injectable,
-  Logger,
-  OnModuleDestroy,
-} from '@nestjs/common';
-import amqplib, {
-  type ChannelModel,
-  type ConfirmChannel,
-} from 'amqplib';
+import { Injectable, Logger, OnModuleDestroy } from '@nestjs/common';
+import amqplib, { type ChannelModel, type ConfirmChannel } from 'amqplib';
 import { getRabbitMqConfig } from './rabbitmq.config.js';
 
 @Injectable()

@@ -11,27 +11,25 @@ import { JobType } from '../../../domain/enums/job-type.enum.js';
 import { SessionMode } from '../../../domain/enums/session-mode.enum.js';
 
 export class SessionMapper {
-  static toDomain(
-    row: {
+  static toDomain(row: {
+    id: string;
+    url: string;
+    mode: PrismaSessionMode;
+    generateCount: number;
+    weakOracle: boolean;
+    transformFamilies: string[];
+    createdAt: Date;
+    updatedAt: Date;
+    jobs: {
       id: string;
-      url: string;
-      mode: PrismaSessionMode;
-      generateCount: number;
-      weakOracle: boolean;
-      transformFamilies: string[];
+      type: PrismaJobType;
+      status: PrismaJobStatus;
+      errorMessage: string | null;
       createdAt: Date;
-      updatedAt: Date;
-      jobs: {
-        id: string;
-        type: PrismaJobType;
-        status: PrismaJobStatus;
-        errorMessage: string | null;
-        createdAt: Date;
-        startedAt: Date | null;
-        finishedAt: Date | null;
-      }[];
-    },
-  ): SessionAggregate {
+      startedAt: Date | null;
+      finishedAt: Date | null;
+    }[];
+  }): SessionAggregate {
     return SessionAggregate.reconstitute(
       {
         url: row.url,
@@ -116,6 +114,8 @@ function toDomainJobStatus(status: PrismaJobStatus): JobStatus {
       return JobStatus.done;
     case PrismaJobStatus.failed:
       return JobStatus.failed;
+    case PrismaJobStatus.waiting:
+      return JobStatus.waiting;
     case PrismaJobStatus.paused:
       return JobStatus.paused;
   }
@@ -135,6 +135,8 @@ function toPrismaJobStatus(status: JobStatus): PrismaJobStatus {
       return PrismaJobStatus.done;
     case JobStatus.failed:
       return PrismaJobStatus.failed;
+    case JobStatus.waiting:
+      return PrismaJobStatus.waiting;
     case JobStatus.paused:
       return PrismaJobStatus.paused;
   }

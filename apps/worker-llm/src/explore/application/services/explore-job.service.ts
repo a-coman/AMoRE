@@ -1,3 +1,4 @@
+import { getJobRuntime } from '@metamorph/job-runtime';
 import type { DomainError, Either } from '@metamorph/utils';
 import { left, right } from '@metamorph/utils';
 import { MrVersionStatus } from '../../../../../api/generated/prisma/enums.js';
@@ -38,7 +39,13 @@ export class ExploreJobService {
     private readonly autoPromoter: AutoPromoter,
   ) {}
 
+  async close(): Promise<void> { await this.graphRunner.close(); }
+
   async run(jobId: string): Promise<Either<DomainError, { mrVersionId?: string }>> {
+    return getJobRuntime().exclusive(jobId, () => this.runLocked(jobId));
+  }
+
+  private async runLocked(jobId: string): Promise<Either<DomainError, { mrVersionId?: string }>> {
     const job = await this.jobRepository.findById(jobId);
     if (!job) {
       return left(new JobNotFoundError(jobId));
@@ -47,6 +54,21 @@ export class ExploreJobService {
     if (await sessionControlChecker.isPauseRequested(job.sessionId)) {
       await pauseSessionJob(job.sessionId, jobId);
       return left(new JobPausedError(jobId));
+    }
+
+    if (job.status === JobStatus.done || job.status === JobStatus.failed) {
+      const mr = await this.explorationRepo.getMrVersionForExploreJob(jobId);
+      if (mr && (mr.status === MrVersionStatus.draft_pending_hitl || mr.status === MrVersionStatus.approved)) {
+        await this.promote(mr.id);
+        return right({ mrVersionId: mr.id });
+      }
+    }
+
+    if (job.status === JobStatus.running || job.status === JobStatus.waiting) {
+      const outcome = await this.graphRunner.recover({ exploreJobId: jobId,
+        sessionId: job.sessionId, sessionUrl: job.sessionUrl, pageSnapshotId: job.pageSnapshotId,
+        transformFamily: job.transformFamily });
+      return this.handleOutcome(jobId, job.sessionId, outcome);
     }
 
     const startOrError = job.start();
@@ -75,6 +97,10 @@ export class ExploreJobService {
     exploreJobId: string,
     resumeValue: ProbeResumeValue,
   ): Promise<Either<DomainError, { mrVersionId?: string }>> {
+    return getJobRuntime().exclusive(exploreJobId, () => this.resumeLocked(exploreJobId, resumeValue));
+  }
+
+  private async resumeLocked(exploreJobId: string, resumeValue: ProbeResumeValue): Promise<Either<DomainError, { mrVersionId?: string }>> {
     const job = await this.jobRepository.findById(exploreJobId);
     if (!job) {
       return left(new JobNotFoundError(exploreJobId));
@@ -90,6 +116,7 @@ export class ExploreJobService {
       return resumeGuard;
     }
     if (resumeGuard.value.skip) {
+      if (resumeGuard.value.mrVersionId) await this.promote(resumeGuard.value.mrVersionId);
       return right({ mrVersionId: resumeGuard.value.mrVersionId });
     }
 
@@ -104,6 +131,10 @@ export class ExploreJobService {
   async resumeFromUserPause(
     exploreJobId: string,
   ): Promise<Either<DomainError, { mrVersionId?: string }>> {
+    return getJobRuntime().exclusive(exploreJobId, () => this.resumeFromUserPauseLocked(exploreJobId));
+  }
+
+  private async resumeFromUserPauseLocked(exploreJobId: string): Promise<Either<DomainError, { mrVersionId?: string }>> {
     const job = await this.jobRepository.findById(exploreJobId);
     if (!job) {
       return left(new JobNotFoundError(exploreJobId));
@@ -119,6 +150,7 @@ export class ExploreJobService {
       return resumeGuard;
     }
     if (resumeGuard.value.skip) {
+      if (resumeGuard.value.mrVersionId) await this.promote(resumeGuard.value.mrVersionId);
       return right({ mrVersionId: resumeGuard.value.mrVersionId });
     }
 
@@ -139,6 +171,12 @@ export class ExploreJobService {
       { skip: boolean; mrVersionId?: string }
     >
   > {
+    if (job.status === JobStatus.waiting) {
+      job.reopen();
+      await this.jobRepository.save(job);
+      return right({ skip: false });
+    }
+
     if (job.status === JobStatus.running) {
       return right({ skip: false });
     }
@@ -196,6 +234,12 @@ export class ExploreJobService {
     }
 
     if (outcome.status === 'interrupted') {
+      const waitingJob = await this.jobRepository.findById(jobId);
+      if (waitingJob) { waitingJob.wait(); await this.jobRepository.save(waitingJob); }
+      if (await sessionControlChecker.isPauseRequested(sessionId)) {
+        await pauseSessionJob(sessionId, jobId);
+        return left(new JobPausedError(jobId));
+      }
       console.log(`Explore job ${jobId} interrupted — waiting for probe`);
       return right({ mrVersionId: outcome.mrVersionId });
     }
@@ -222,7 +266,7 @@ export class ExploreJobService {
       const mrStatus = await this.explorationRepo.getMrVersionStatus(
         outcome.mrVersionId,
       );
-      if (mrStatus !== MrVersionStatus.draft_pending_hitl) {
+      if (mrStatus !== MrVersionStatus.draft_pending_hitl && mrStatus !== MrVersionStatus.approved) {
         const reason = `Explore graph completed but MR ${outcome.mrVersionId} is ${mrStatus ?? 'missing'} (expected draft_pending_hitl)`;
         await this.explorationRepo.markExplorationFailed(outcome.mrVersionId, reason);
         job.fail(reason);
@@ -236,20 +280,16 @@ export class ExploreJobService {
 
     console.log(`Explore job ${jobId} done — mr_version ${outcome.mrVersionId}`);
 
-    if (outcome.mrVersionId) {
-      const promotion = await this.autoPromoter.promoteIfAuto(outcome.mrVersionId);
-      if (promotion.outcome === 'promoted') {
-        console.log(
-          `Auto promoted MR ${outcome.mrVersionId} — execute_pair job ${promotion.jobId} run ${promotion.runId}`,
-        );
-      } else if (promotion.outcome === 'failed') {
-        console.error(
-          `Auto promotion failed for MR ${outcome.mrVersionId} at ${promotion.step}: ${promotion.error}`,
-        );
-      }
-    }
+    if (outcome.mrVersionId) await this.promote(outcome.mrVersionId);
 
     return right({ mrVersionId: outcome.mrVersionId });
+  }
+
+  private async promote(mrVersionId: string): Promise<void> {
+    const promotion = await this.autoPromoter.promoteIfAuto(mrVersionId);
+    if (promotion.outcome === 'failed') {
+      throw new Error(`Auto promotion failed at ${promotion.step}: ${promotion.error}`);
+    }
   }
 
   private async reconcileMrOnFailure(

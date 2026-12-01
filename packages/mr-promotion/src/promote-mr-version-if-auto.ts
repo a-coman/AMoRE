@@ -19,6 +19,7 @@ export async function promoteMrVersionIfAuto(
       sessionId: true,
       status: true,
       playbookBlobId: true,
+      runs: { select: { id: true }, take: 1 },
       session: {
         select: {
           mode: true,
@@ -48,12 +49,12 @@ export async function promoteMrVersionIfAuto(
     return { outcome: 'skipped', reason: 'paused' };
   }
 
-  if (mrVersion.status !== 'draft_pending_hitl') {
+  if ((mrVersion.status !== 'draft_pending_hitl' && mrVersion.status !== 'approved') || mrVersion.runs?.length) {
     return { outcome: 'skipped', reason: 'wrong_status' };
   }
 
   try {
-    await approveMrVersion(deps.prisma, mrVersionId);
+    if (mrVersion.status === 'draft_pending_hitl') await approveMrVersion(deps.prisma, mrVersionId);
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Approve failed';
     return { outcome: 'failed', step: 'approve', error: message };

@@ -16,7 +16,10 @@ export type SessionControlPrismaClient = {
       };
     }): Promise<unknown>;
   };
+  $queryRawUnsafe<T = unknown>(query: string, ...values: unknown[]): Promise<T>;
   job: {
+    count(args: Record<string, unknown>): Promise<number>;
+    updateMany(args: Record<string, unknown>): Promise<{ count: number }>;
     update(args: {
       where: { id: string };
       data: {
@@ -51,13 +54,9 @@ export async function markSessionAndJobPaused(
 ): Promise<void> {
   const now = new Date();
   await prisma.$transaction(async (tx) => {
-    await tx.session.update({
-      where: { id: sessionId },
-      data: {
-        controlStatus: 'paused',
-        controlStatusChangedAt: now,
-      },
-    });
+    await tx.$queryRawUnsafe('SELECT id FROM sessions WHERE id=$1::uuid FOR UPDATE', sessionId);
+    const session = await tx.session.findUnique({ where: { id: sessionId }, select: { controlStatus: true } });
+    if (!session || session.controlStatus === 'active') return;
     await tx.job.update({
       where: { id: jobId },
       data: {
@@ -65,5 +64,11 @@ export async function markSessionAndJobPaused(
         finishedAt: now,
       },
     });
+    await tx.job.updateMany({ where: { sessionId, status: { in: ['pending_enqueue', 'queued', 'waiting'] } },
+      data: { status: 'paused', finishedAt: now } });
+    const running = await tx.job.count({ where: { sessionId, status: 'running' } });
+    await tx.session.update({ where: { id: sessionId }, data: {
+      controlStatus: running === 0 ? 'paused' : 'pausing', controlStatusChangedAt: now,
+    } });
   });
 }

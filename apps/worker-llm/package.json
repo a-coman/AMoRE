@@ -7,7 +7,9 @@
     "consume": "tsx src/main.ts consume",
     "explore": "tsx src/main.ts explore",
     "db:generate": "prisma generate --schema=../api/prisma/schema.prisma",
-    "test": "node --import tsx --test $(find src -name '*.test.ts')"
+    "test": "node --import tsx --test $(find src -name '*.test.ts')",
+    "typecheck": "tsc --noEmit",
+    "build": "tsc --noEmit"
   },
   "keywords": [],
   "author": "",
@@ -28,7 +30,8 @@
     "amqplib": "^0.10.9",
     "dotenv": "^17.4.2",
     "pg": "^8.21.0",
-    "zod-to-json-schema": "^3.25.2"
+    "zod-to-json-schema": "^3.25.2",
+    "@metamorph/job-runtime": "workspace:*"
   },
   "devDependencies": {
     "@types/amqplib": "^0.10.8",

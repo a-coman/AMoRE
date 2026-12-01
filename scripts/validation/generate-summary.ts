@@ -213,7 +213,7 @@ async function main(): Promise<void> {
           tokensIn: number;
           tokensOut: number;
           latencyMs: number;
-          costUsd: number;
+          costUsd: number | null;
           latencyPerCall: {
             count: number;
             median: number | null;
@@ -231,7 +231,7 @@ async function main(): Promise<void> {
         tokensIn: number;
         tokensOut: number;
         latencyMs: number;
-        costUsd: number;
+        costUsd: number | null;
         latencyPerCall: { median: number | null };
       }>;
       perSessionFamily: Array<{
@@ -243,7 +243,7 @@ async function main(): Promise<void> {
         tokensIn: number;
         tokensOut: number;
         latencyMs: number;
-        costUsd: number;
+        costUsd: number | null;
         latencyPerCall: { median: number | null };
       }>;
       perFamily: Array<{
@@ -253,7 +253,7 @@ async function main(): Promise<void> {
         tokensIn: number;
         tokensOut: number;
         latencyMs: number;
-        costUsd: number;
+        costUsd: number | null;
         latencyPerCall: { median: number | null };
       }>;
       total: {
@@ -261,7 +261,7 @@ async function main(): Promise<void> {
         tokensIn: number;
         tokensOut: number;
         latencyMs: number;
-        costUsd: number;
+        costUsd: number | null;
       };
     };
     const agg = llmCost.successfulMrs.aggregate;
@@ -443,28 +443,31 @@ async function main(): Promise<void> {
               ['Verdict drift', String(overall.verdict_drift ?? 0), formatPercent(overall.verdictDriftRate as number | null)],
               ['Observation drift', String(overall.observation_drift ?? 0), formatPercent(overall.observationDriftRate as number | null)],
               ['Execute failure', String(overall.execute_failure ?? 0), formatPercent(overall.executeFailureRate as number | null)],
+              ['Insufficient evidence', String(overall.insufficient_evidence ?? 0), formatPercent(overall.insufficientEvidenceRate as number | null)],
             ],
           ),
           '### By domain\n',
           mdTable(
-            ['Domain', 'Stable', 'Verdict drift', 'Observation drift', 'Execute failure'],
+            ['Domain', 'Stable', 'Verdict drift', 'Observation drift', 'Execute failure', 'Insufficient evidence'],
             Object.entries(byDomain).map(([domain, row]) => [
               domain,
               String(row.stable ?? 0),
               String(row.verdict_drift ?? 0),
               String(row.observation_drift ?? 0),
               String(row.execute_failure ?? 0),
+              String(row.insufficient_evidence ?? 0),
             ]),
           ),
           '### By family\n',
           mdTable(
-            ['Family', 'Stable', 'Verdict drift', 'Observation drift', 'Execute failure'],
+            ['Family', 'Stable', 'Verdict drift', 'Observation drift', 'Execute failure', 'Insufficient evidence'],
             Object.entries(byFamily).map(([family, row]) => [
               family,
               String(row.stable ?? 0),
               String(row.verdict_drift ?? 0),
               String(row.observation_drift ?? 0),
               String(row.execute_failure ?? 0),
+              String(row.insufficient_evidence ?? 0),
             ]),
           ),
         ].join('\n'),
@@ -656,7 +659,7 @@ function formatLlmPhase(phase: unknown): string {
     tokensIn?: number;
     tokensOut?: number;
     latencyMs?: number;
-    costUsd?: number;
+    costUsd?: number | null;
     latencyPerCall?: { median?: number | null };
   };
   return [
@@ -665,7 +668,7 @@ function formatLlmPhase(phase: unknown): string {
     `tokensOut=${row.tokensOut ?? 0}`,
     `latencySum=${formatMs(row.latencyMs ?? null)}`,
     `latencyMedian=${formatMs(row.latencyPerCall?.median ?? null)}`,
-    `cost=${formatUsd(row.costUsd ?? 0)}`,
+    `cost=${formatUsd(row.costUsd ?? null)}`,
   ].join(', ');
 }
 

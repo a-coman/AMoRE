@@ -35,6 +35,7 @@ export type MrPromotionPrismaClient = {
       sessionId: string;
       status: MrVersionStatus;
       playbookBlobId: string | null;
+      runs?: Array<{ id: string }>;
       generationSlots: unknown;
       replayBundleHash: string | null;
       session?: {

@@ -41,7 +41,9 @@ export class EnqueueDiscoverJobService {
       });
     } catch (error) {
       const message =
-        error instanceof Error ? error.message : 'Failed to publish discover job';
+        error instanceof Error
+          ? error.message
+          : 'Failed to publish discover job';
 
       const markFailed = aggregate.markJobEnqueueFailed(jobId, message);
       if (markFailed.isLeft()) {

@@ -2,7 +2,11 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { JobStatus, JobType } from '../../../../generated/prisma/enums.js';
 import { buildJobAttributionContext } from './explore-job-attribution.js';
-import { mapLlmCallDto, mapProbeDto, resolveProbeMode } from './session-event.mapper.js';
+import {
+  mapLlmCallDto,
+  mapProbeDto,
+  resolveProbeMode,
+} from './session-event.mapper.js';
 
 describe('session-event attribution mappers', () => {
   const mrFamilies = new Map([

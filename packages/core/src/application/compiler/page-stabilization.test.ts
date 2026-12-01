@@ -17,6 +17,7 @@ function metrics(overrides: Partial<PageReadyMetrics> = {}): PageReadyMetrics {
   return {
     readyState: 'complete',
     bodyTextLength: 500,
+    bodyTextFingerprint: overrides.bodyTextLength ?? 500,
     mainTextLength: 200,
     visibleBusyCount: 0,
     ...overrides,
@@ -28,12 +29,12 @@ describe('assessPageReady', () => {
     assert.equal(assessPageReady(metrics({ readyState: 'loading' })), false);
   });
 
-  it('returns false for near-empty body text', () => {
-    assert.equal(assessPageReady(metrics({ bodyTextLength: 50 })), false);
+  it('returns false for an empty body', () => {
+    assert.equal(assessPageReady(metrics({ bodyTextLength: 0 })), false);
   });
 
   it('returns false when main landmark exists but is empty', () => {
-    assert.equal(assessPageReady(metrics({ mainTextLength: 10 })), false);
+    assert.equal(assessPageReady(metrics({ mainTextLength: 0 })), false);
   });
 
   it('returns false when visible busy indicators are present', () => {
@@ -50,20 +51,20 @@ describe('assessPageReady', () => {
 });
 
 describe('shouldStopAdaptiveSettle', () => {
-  it('stops when assessPageReady is true', () => {
+  it('waits for text stability even when the page is populated', () => {
     const result = shouldStopAdaptiveSettle({
       metrics: metrics(),
-      previousBodyTextLength: 100,
+      previousTextFingerprint: 100,
       stablePollCount: 0,
     });
-    assert.equal(result.stop, true);
+    assert.equal(result.stop, false);
   });
 
-  it('stops after two stable body-text polls above minimum', () => {
-    const notReadyButPopulated = metrics({ mainTextLength: 10 });
+  it('stops after two stable ready polls', () => {
+    const notReadyButPopulated = metrics({ bodyTextLength: 500 });
     const first = shouldStopAdaptiveSettle({
       metrics: notReadyButPopulated,
-      previousBodyTextLength: 500,
+      previousTextFingerprint: 500,
       stablePollCount: 0,
     });
     assert.equal(first.stop, false);
@@ -71,17 +72,23 @@ describe('shouldStopAdaptiveSettle', () => {
 
     const second = shouldStopAdaptiveSettle({
       metrics: notReadyButPopulated,
-      previousBodyTextLength: 500,
+      previousTextFingerprint: 500,
       stablePollCount: first.nextStablePollCount,
     });
     assert.equal(second.stop, true);
     assert.equal(second.nextStablePollCount, 2);
   });
 
+  it('does not accept unchanged text while the page is busy', () => {
+    const result = shouldStopAdaptiveSettle({ metrics: metrics({ visibleBusyCount: 1 }), previousTextFingerprint: 500, stablePollCount: 2 });
+    assert.equal(result.stop, false); assert.equal(result.nextStablePollCount, 0);
+    assert.equal(assessPageReady(metrics({ bodyTextLength: 5, mainTextLength: 5 })), true);
+  });
+
   it('resets stable poll count when body text changes', () => {
     const result = shouldStopAdaptiveSettle({
       metrics: metrics({ bodyTextLength: 300, mainTextLength: 10 }),
-      previousBodyTextLength: 200,
+      previousTextFingerprint: 200,
       stablePollCount: 1,
     });
     assert.equal(result.stop, false);

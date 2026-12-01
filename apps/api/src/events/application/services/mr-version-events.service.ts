@@ -1,34 +1,16 @@
 import { Injectable, MessageEvent, NotFoundException } from '@nestjs/common';
 import type { MrVersionEvent } from '@metamorph/api-client';
-import { MrVersionStatus, RunStatus } from '../../../../generated/prisma/enums.js';
+import { MrVersionStatus } from '../../../../generated/prisma/enums.js';
 import { PrismaService } from '../../../shared/infrastructure/prisma/prisma.service.js';
-import { TracePathQuery } from '../../infrastructure/trace-path.query.js';
+import {
+  TracePathQuery,
+  type TraceInfo,
+} from '../../infrastructure/trace-path.query.js';
 import { from, Observable, switchMap } from 'rxjs';
-import { closeSseStream } from '../sse-stream.utils.js';
+import { pollSse } from '../sse-stream.utils.js';
 
 const STREAM_TIMEOUT_MS = 30 * 60 * 1000;
 const POLL_INTERVAL_MS = 1000;
-
-function isStreamTerminal(
-  status: MrVersionStatus,
-  latestRunStatus: RunStatus | null,
-): boolean {
-  if (
-    status === MrVersionStatus.draft_pending_hitl ||
-    status === MrVersionStatus.exploration_failed
-  ) {
-    return true;
-  }
-
-  if (status === MrVersionStatus.approved && latestRunStatus !== null) {
-    return (
-      latestRunStatus === RunStatus.completed ||
-      latestRunStatus === RunStatus.failed
-    );
-  }
-
-  return false;
-}
 
 @Injectable()
 export class MrVersionEventsService {
@@ -55,12 +37,9 @@ export class MrVersionEventsService {
 
   private createStream(mrVersionId: string): Observable<MessageEvent> {
     return new Observable((subscriber) => {
-      const startedAt = Date.now();
       let lastStatus: string | null = null;
-      let seenCheckpointIds = new Set<string>();
+      const seenCheckpointIds = new Set<string>();
       let lastRunState = new Map<string, string>();
-      let initialized = false;
-      let timer: ReturnType<typeof setInterval> | undefined;
 
       const poll = async () => {
         const mrVersion = await this.prisma.mrVersion.findUnique({
@@ -71,6 +50,7 @@ export class MrVersionEventsService {
               select: {
                 id: true,
                 status: true,
+                job: { select: { status: true } },
                 verdictStrict: true,
                 attempt: true,
                 createdAt: true,
@@ -79,6 +59,7 @@ export class MrVersionEventsService {
               orderBy: { createdAt: 'desc' },
             },
             explorationCheckpoints: {
+              where: { id: { notIn: [...seenCheckpointIds] } },
               select: {
                 id: true,
                 mrVersionId: true,
@@ -97,7 +78,6 @@ export class MrVersionEventsService {
         });
 
         if (!mrVersion) {
-          closeSseStream(subscriber, timer);
           return null;
         }
 
@@ -105,7 +85,7 @@ export class MrVersionEventsService {
         const timestampedEvents: TimestampedEvent[] = [];
         const runState = new Map<string, string>();
 
-        if (initialized && lastStatus !== mrVersion.status) {
+        if (lastStatus !== mrVersion.status) {
           timestampedEvents.push({
             event: { type: 'status.changed', status: mrVersion.status },
             timestamp: new Date(),
@@ -120,16 +100,16 @@ export class MrVersionEventsService {
           }
         }
 
-        const traceInfoMap = snapshotIdsForTrace.length > 0
-          ? await this.tracePathQuery.resolveBySnapshotIds(snapshotIdsForTrace)
-          : new Map();
+        const traceInfoMap =
+          snapshotIdsForTrace.length > 0
+            ? await this.tracePathQuery.resolveBySnapshotIds(
+                snapshotIdsForTrace,
+              )
+            : new Map<string, TraceInfo>();
 
         for (const checkpoint of mrVersion.explorationCheckpoints) {
           if (!seenCheckpointIds.has(checkpoint.id)) {
             seenCheckpointIds.add(checkpoint.id);
-            if (!initialized) {
-              continue;
-            }
             const traceInfo = traceInfoMap.get(checkpoint.snapshotId);
             timestampedEvents.push({
               event: {
@@ -148,70 +128,41 @@ export class MrVersionEventsService {
         }
 
         for (const run of mrVersion.runs) {
-          const key = `${run.status}:${run.verdictStrict ?? ''}`;
+          const key = `${run.status}:${run.verdictStrict ?? ''}:${run.job?.status ?? ''}`;
           runState.set(run.id, key);
 
-          if (initialized) {
+          {
             const previous = lastRunState.get(run.id);
             if (previous !== key) {
               timestampedEvents.push({
-                event: { type: 'run.updated', run },
+                event: {
+                  type: 'run.updated',
+                  run: { ...run, jobStatus: run.job?.status },
+                },
                 timestamp: run.createdAt,
               });
             }
           }
         }
         lastRunState = runState;
-        initialized = true;
 
-        timestampedEvents.sort((a, b) => a.timestamp.getTime() - b.timestamp.getTime());
+        timestampedEvents.sort(
+          (a, b) => a.timestamp.getTime() - b.timestamp.getTime(),
+        );
         const events = timestampedEvents.map((te) => te.event);
 
-        const latestRun = mrVersion.runs[0];
-        const terminal = isStreamTerminal(
-          mrVersion.status,
-          latestRun?.status ?? null,
-        );
+        // Draft approval and later replays can create work on the same MR.
+        // Keep watching those transitions until timeout; only failed exploration is terminal.
+        const terminal =
+          mrVersion.status === MrVersionStatus.exploration_failed;
 
         return { events, terminal };
       };
 
-      const handlePollResult = (result: { events: MrVersionEvent[]; terminal: boolean } | null) => {
-        if (!result) {
-          return true;
-        }
-
-        for (const event of result.events) {
-          subscriber.next({ data: event });
-        }
-
-        if (result.terminal || Date.now() - startedAt >= STREAM_TIMEOUT_MS) {
-          closeSseStream(subscriber, timer);
-          return true;
-        }
-        return false;
-      };
-
-      void poll()
-        .then((result) => {
-          const done = handlePollResult(result);
-          if (!done) {
-            timer = setInterval(() => {
-              void poll()
-                .then(handlePollResult)
-                .catch(() => {
-                  closeSseStream(subscriber, timer);
-                });
-            }, POLL_INTERVAL_MS);
-          }
-        })
-        .catch(() => {
-          closeSseStream(subscriber, timer);
-        });
-
-      return () => {
-        if (timer) clearInterval(timer);
-      };
+      return pollSse(subscriber, poll, {
+        intervalMs: POLL_INTERVAL_MS,
+        timeoutMs: STREAM_TIMEOUT_MS,
+      });
     });
   }
 }

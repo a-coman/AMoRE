@@ -72,3 +72,15 @@ describe('ExploreGraphRunner setup concurrency', () => {
     assert.equal(invokeConfigs.length, 2);
   });
 });
+
+it('ignores a resume for an older probe without invoking the graph', async () => {
+  let invocations = 0;
+  const runner = new ExploreGraphRunner({} as ConstructorParameters<typeof ExploreGraphRunner>[0]);
+  const graph = {
+    getState: async () => ({ next: ['await_probe'], tasks: [], values: { pendingProbeJobId: 'current', mrVersionId: 'mr' } }),
+    invoke: async () => { invocations++; return {}; },
+  };
+  (runner as unknown as { compiled: unknown }).compiled = graph;
+  const result = await runner.resume('explore', { probe_job_id: 'old', snapshot_id: null, probe_status: 'ok' });
+  assert.equal(invocations, 0); assert.equal(result.status, 'interrupted');
+});

@@ -5,6 +5,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useEffectEvent,
   useRef,
   useState,
   type ReactNode,
@@ -33,11 +34,15 @@ const LIVE_MR_STATUSES = new Set(['exploring']);
 function MrVersionStreamSubscriber({
   mrVersionId,
   onEvent,
+  onState,
 }: {
   mrVersionId: string;
   onEvent: (event: MrVersionEvent, mrVersionId: string) => void;
+  onState: (id: string, state: SseConnectionState) => void;
 }) {
-  useMrVersionEvents(mrVersionId, (event) => onEvent(event, mrVersionId));
+  useMrVersionEvents(mrVersionId, (event) => onEvent(event, mrVersionId), {
+    onConnectionChange: (state) => onState(mrVersionId, state),
+  });
   return null;
 }
 
@@ -50,8 +55,10 @@ export function SessionMrVersionsEventsProvider({
 }) {
   const subscribersRef = useRef(new Set<SessionMrVersionsEventHandler>());
   const bufferRef = useRef<SessionMrVersionEvent[]>([]);
-  const [connectionState, setConnectionState] =
-    useState<SseConnectionState>('closed');
+  const [connections, setConnections] = useState<Record<string, SseConnectionState>>({});
+  const onState = useCallback((id: string, state: SseConnectionState) => {
+    setConnections((previous) => previous[id] === state ? previous : { ...previous, [id]: state });
+  }, []);
 
   const activeMrIds = mrVersions
     .filter((mr) => LIVE_MR_STATUSES.has(mr.status))
@@ -79,12 +86,10 @@ export function SessionMrVersionsEventsProvider({
     };
   }, []);
 
-  useEffect(() => {
-    bufferRef.current = [];
-    if (activeMrIds.length === 0) {
-      setConnectionState('closed');
-    }
-  }, [activeMrIds.join(',')]);
+  const states = activeMrIds.map((id) => connections[id] ?? 'connecting');
+  const connectionState: SseConnectionState = states.length === 0 ? 'closed'
+    : states.includes('error') ? 'error' : states.includes('connecting') ? 'connecting'
+    : states.includes('connected') ? 'connected' : 'closed';
 
   return (
     <SessionMrVersionsEventsContext.Provider
@@ -95,6 +100,7 @@ export function SessionMrVersionsEventsProvider({
           key={mrVersionId}
           mrVersionId={mrVersionId}
           onEvent={broadcast}
+          onState={onState}
         />
       ))}
       {children}
@@ -112,10 +118,10 @@ export function useSubscribeSessionMrVersionsEvents(
     );
   }
 
-  const handlerRef = useRef(handler);
-  handlerRef.current = handler;
+  const receive = useEffectEvent(handler);
+  const subscribe = ctx.subscribe;
 
   useEffect(() => {
-    return ctx.subscribe((event) => handlerRef.current(event));
-  }, [ctx]);
+    return subscribe((event) => receive(event));
+  }, [subscribe]);
 }

@@ -10,7 +10,7 @@ export class DiscoverJobPrismaRepository extends DiscoverJobRepositoryPort {
       include: { session: true },
     });
 
-    if (!row) {
+    if (!row || row.type !== 'discover') {
       return null;
     }
 

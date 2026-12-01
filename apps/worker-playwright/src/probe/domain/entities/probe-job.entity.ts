@@ -77,7 +77,7 @@ export class ProbeJob {
       return { ok: false, reason: `type=${this.props.type}` };
     }
 
-    if (this.props.status !== JobStatus.queued) {
+    if (this.props.status !== JobStatus.queued && this.props.status !== JobStatus.running) {
       return { ok: false, reason: `status=${this.props.status}` };
     }
 

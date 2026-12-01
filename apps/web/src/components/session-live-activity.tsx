@@ -48,7 +48,6 @@ import {
   useSubscribeSessionEvents,
   useSessionEventsConnection,
 } from '@/hooks/session-events-context';
-import { api } from '@/lib/api';
 import type { SlotStepLike } from '@/lib/format-slot-step';
 import { FamilyActivitySummaryRow } from '@/components/family-activity-summary-row';
 import { SessionPipelineStepper } from '@/components/session-pipeline-stepper';
@@ -60,7 +59,6 @@ import {
   resolveDefaultActivitySelection,
   syncActivitySelection,
   type ActivitySelection,
-  type ExploreJobAttributionMap,
 } from '@/lib/session-activity-by-family';
 import type {
   SessionEvent,
@@ -759,6 +757,7 @@ export function SessionLiveActivity({
       checkpoints: hydrated.checkpoints,
     };
   });
+  const rawStateRef = useRef(rawState);
   const [newIds, setNewIds] = useState<Set<string>>(new Set());
   const [terminalExploreJobs, setTerminalExploreJobs] = useState<
     Map<string, TerminalExploreJobStatus>
@@ -775,7 +774,7 @@ export function SessionLiveActivity({
     resolveDefaultActivitySelection(mrVersions, transformFamilies),
   );
 
-  const selectedFamily = selectedFamilyProp ?? internalSelection;
+  const selectedFamily = selectedFamilyProp ?? syncActivitySelection(internalSelection, mrVersions, transformFamilies);
 
   const handleSelectFamily = useCallback(
     (selection: ActivitySelection) => {
@@ -787,13 +786,6 @@ export function SessionLiveActivity({
     },
     [onSelectFamily],
   );
-
-  useEffect(() => {
-    if (selectedFamilyProp) return;
-    setInternalSelection((current) =>
-      syncActivitySelection(current, mrVersions, transformFamilies),
-    );
-  }, [mrVersions, transformFamilies, selectedFamilyProp]);
 
   const bottomRef = useRef<HTMLDivElement>(null);
   const scrollAreaRef = useRef<HTMLDivElement>(null);
@@ -902,15 +894,11 @@ export function SessionLiveActivity({
   }, []);
 
   const ingestEvent = useCallback((activityId: string, updater: (prev: RawActivityState) => RawActivityState) => {
-    let added = false;
-    setRawState((prev) => {
-      const next = updater(prev);
-      if (next === prev) return prev;
-      added = true;
-      return next;
-    });
-
-    if (!added) return;
+    const previous = rawStateRef.current;
+    const next = updater(previous);
+    if (next === previous) return;
+    rawStateRef.current = next;
+    setRawState(next);
 
     markNew(activityId);
     scheduleScroll(true);

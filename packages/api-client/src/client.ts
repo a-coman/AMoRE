@@ -22,6 +22,13 @@ import type {
   RunSummaryDto,
 } from './types/run.js';
 
+export class ApiError extends Error {
+  constructor(readonly status: number, readonly body: string, readonly path: string, method: string) {
+    super(`API ${method} ${path} failed (${status}): ${body}`);
+    this.name = 'ApiError';
+  }
+}
+
 export type ApiClientConfig = {
   baseUrl: string;
   fetch?: typeof fetch;
@@ -45,9 +52,7 @@ async function request<T>(
 
   if (!response.ok) {
     const body = await response.text().catch(() => '');
-    throw new Error(
-      `API ${init?.method ?? 'GET'} ${path} failed (${response.status}): ${body}`,
-    );
+    throw new ApiError(response.status, body, path, init?.method ?? 'GET');
   }
 
   if (response.status === 204) {

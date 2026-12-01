@@ -1,5 +1,5 @@
 import type { BatchManifest } from './manifest.js';
-import { sumLlmUsage, TOKEN_PRICE_USD_PER_MILLION } from './llm-pricing.js';
+import { sumLlmUsage, type LlmUsageCall, TOKEN_PRICE_USD_PER_MILLION } from './llm-pricing.js';
 import { getPrisma } from './prisma.js';
 import { rate, summarizeNumeric } from './stats.js';
 import { TRANSFORM_FAMILIES } from './config.js';
@@ -330,7 +330,7 @@ export async function computeRq1Metrics(manifest: BatchManifest) {
 function buildPhaseDecomposition(
   mrVersions: Array<{
     id: string;
-    llmCalls: Array<{ purpose: string; tokensIn: number | null; tokensOut: number | null; latencyMs: number | null }>;
+    llmCalls: Array<LlmUsageCall & { purpose: string }>;
     jobs: Array<{ type: string; startedAt: Date | null; finishedAt: Date | null; payload: unknown }>;
     updatedAt: Date;
   }>,
