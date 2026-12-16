@@ -108,7 +108,7 @@ Outputs are written to [`scripts/validation/out/`](scripts/validation/out/), whi
 
 ## License
 
-AMoRE is released under the [MIT License](LICENSE).
+AMoRE is released under the [MIT License](LICENSE.txt).
 
 ## Acknowledgements
 
